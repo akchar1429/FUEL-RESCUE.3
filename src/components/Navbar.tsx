@@ -1,7 +1,6 @@
 import React from 'react';
 import { 
   Fuel, 
-  Radio, 
   MapPin, 
   Volume2, 
   VolumeX, 
@@ -9,22 +8,32 @@ import {
   Columns, 
   User, 
   Building2, 
-  Map as MapIcon,
-  RotateCcw,
-  Sparkles
+  Map as MapIcon, 
+  RotateCcw, 
+  Sparkles, 
+  ShieldAlert, 
+  History, 
+  Navigation, 
+  Shield, 
+  Activity,
+  LifeBuoy
 } from 'lucide-react';
 import { FuelAlert, BikeTelemetry } from '../types';
 
+export type ActiveNavView = 'home' | 'track' | 'station' | 'admin' | 'history' | 'map' | 'split';
+
 interface NavbarProps {
-  activeView: 'split' | 'rider' | 'station' | 'map';
-  setActiveView: (view: 'split' | 'rider' | 'station' | 'map') => void;
+  activeView: ActiveNavView;
+  setActiveView: (view: ActiveNavView) => void;
   isMuted: boolean;
   setIsMuted: (muted: boolean) => void;
   activeAlert: FuelAlert | null;
   bike: BikeTelemetry;
+  onOpenEmergencyWizard: () => void;
   onTriggerDryAlert: () => void;
   onResetSystem: () => void;
-  onOpenSettings: () => void;
+  onOpenProfile: () => void;
+  onOpenSafety: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -34,154 +43,249 @@ export const Navbar: React.FC<NavbarProps> = ({
   setIsMuted,
   activeAlert,
   bike,
+  onOpenEmergencyWizard,
   onTriggerDryAlert,
   onResetSystem,
-  onOpenSettings,
+  onOpenProfile,
+  onOpenSafety,
 }) => {
   const isEmergency = bike.isDry || (activeAlert && activeAlert.status !== 'completed' && activeAlert.status !== 'cancelled');
 
   return (
-    <header className="border-b border-neutral-800 bg-neutral-950/90 backdrop-blur sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-          {/* Logo & Core Title */}
-          <div className="flex items-center justify-between">
+    <>
+      <header className="border-b border-neutral-800 bg-neutral-950/95 backdrop-blur sticky top-0 z-40">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 sm:py-3">
+          <div className="flex items-center justify-between gap-3">
+            {/* Logo & Core Title */}
             <div className="flex items-center gap-3">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${
-                isEmergency 
-                  ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/30 animate-pulse' 
-                  : 'bg-amber-500 text-neutral-950 font-bold'
-              }`}>
-                <Fuel className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">
-                    MotoFuel <span className="text-amber-400">SOS</span>
-                  </h1>
-                  <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-neutral-800 text-neutral-300 border border-neutral-700">
-                    Dual Terminal System
-                  </span>
+              <button
+                onClick={() => setActiveView('home')}
+                className="flex items-center gap-2.5 text-left group cursor-pointer"
+              >
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${
+                  isEmergency 
+                    ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/40 animate-pulse' 
+                    : 'bg-rose-600 text-white font-bold shadow-md shadow-rose-950/40'
+                }`}>
+                  <Fuel className="w-5 h-5" />
                 </div>
-                <p className="text-xs text-neutral-400 hidden sm:block">
-                  Automatic Dry Fuel IoT Trigger & Petrol Pump Dispatch Station
-                </p>
-              </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h1 className="text-base sm:text-lg font-black tracking-tight text-white flex items-center gap-1">
+                      FUEL<span className="text-rose-500">-RESCUE</span>
+                    </h1>
+                    <span className="hidden sm:inline-block text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-rose-500/10 text-rose-400 border border-rose-500/20">
+                      Emergency Roadside Platform
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-neutral-400 hidden md:block">
+                    24/7 Stranded Vehicle Fuel Dispatch & Station Network
+                  </p>
+                </div>
+              </button>
             </div>
 
-            {/* Emergency Pill Mobile */}
-            {isEmergency && (
-              <div className="md:hidden flex items-center gap-1.5 px-2.5 py-1 bg-rose-950/80 text-rose-300 border border-rose-700 rounded-full text-xs font-semibold animate-pulse">
-                <Flame className="w-3.5 h-3.5 text-rose-400" />
-                <span>DRY TANK</span>
-              </div>
-            )}
-          </div>
-
-          {/* Perspective View Selector */}
-          <div className="flex items-center bg-neutral-900 p-1 rounded-xl border border-neutral-800 self-start md:self-auto overflow-x-auto max-w-full">
-            <button
-              id="nav-view-split"
-              onClick={() => setActiveView('split')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                activeView === 'split'
-                  ? 'bg-amber-500 text-neutral-950 shadow-sm font-semibold'
-                  : 'text-neutral-400 hover:text-white hover:bg-neutral-800'
-              }`}
-            >
-              <Columns className="w-3.5 h-3.5" />
-              <span>Dual View</span>
-            </button>
-
-            <button
-              id="nav-view-rider"
-              onClick={() => setActiveView('rider')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                activeView === 'rider'
-                  ? 'bg-amber-500 text-neutral-950 shadow-sm font-semibold'
-                  : 'text-neutral-400 hover:text-white hover:bg-neutral-800'
-              }`}
-            >
-              <User className="w-3.5 h-3.5" />
-              <span>Rider Dashboard</span>
-            </button>
-
-            <button
-              id="nav-view-station"
-              onClick={() => setActiveView('station')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                activeView === 'station'
-                  ? 'bg-amber-500 text-neutral-950 shadow-sm font-semibold'
-                  : 'text-neutral-400 hover:text-white hover:bg-neutral-800'
-              }`}
-            >
-              <Building2 className="w-3.5 h-3.5" />
-              <span>Petrol Pump Terminal</span>
-              {activeAlert && activeAlert.status === 'alert_sent' && (
-                <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-              )}
-            </button>
-
-            <button
-              id="nav-view-map"
-              onClick={() => setActiveView('map')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                activeView === 'map'
-                  ? 'bg-amber-500 text-neutral-950 shadow-sm font-semibold'
-                  : 'text-neutral-400 hover:text-white hover:bg-neutral-800'
-              }`}
-            >
-              <MapIcon className="w-3.5 h-3.5" />
-              <span>GPS Radar</span>
-            </button>
-          </div>
-
-          {/* Actions & Simulation Trigger */}
-          <div className="flex items-center gap-2 self-end md:self-auto">
-            {/* Audio Toggle */}
-            <button
-              id="nav-mute-toggle"
-              onClick={() => setIsMuted(!isMuted)}
-              title={isMuted ? 'Unmute Emergency Siren' : 'Mute Emergency Siren'}
-              className="p-2 rounded-lg bg-neutral-900 border border-neutral-800 text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors"
-            >
-              {isMuted ? <VolumeX className="w-4 h-4 text-neutral-500" /> : <Volume2 className="w-4 h-4 text-amber-400" />}
-            </button>
-
-            {/* Quick Dry Trigger Button */}
-            {!isEmergency ? (
+            {/* Desktop Navigation Links / View Switcher */}
+            <nav className="hidden lg:flex items-center bg-neutral-900/90 p-1 rounded-xl border border-neutral-800 text-xs font-semibold">
               <button
-                id="quick-dry-trigger-btn"
-                onClick={onTriggerDryAlert}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white shadow-md shadow-rose-900/30 transition-transform active:scale-95 cursor-pointer"
+                onClick={() => setActiveView('home')}
+                className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                  activeView === 'home'
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'text-neutral-400 hover:text-white hover:bg-neutral-800'
+                }`}
               >
-                <Flame className="w-3.5 h-3.5" />
-                <span>Simulate Dry Fuel</span>
+                Home
               </button>
-            ) : (
-              <button
-                id="reset-simulation-btn"
-                onClick={onResetSystem}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 transition-colors"
-                title="Reset fuel tank and resolve rescue"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Refuel & Reset</span>
-              </button>
-            )}
 
-            {/* Settings/Profile Trigger */}
-            <button
-              id="bike-settings-btn"
-              onClick={onOpenSettings}
-              className="p-2 rounded-lg bg-neutral-900 border border-neutral-800 text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors"
-              title="Bike & Location Settings"
-            >
-              <Sparkles className="w-4 h-4 text-amber-400" />
-            </button>
+              <button
+                onClick={() => setActiveView('track')}
+                className={`relative px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer ${
+                  activeView === 'track'
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'text-neutral-400 hover:text-white hover:bg-neutral-800'
+                }`}
+              >
+                <Navigation className="w-3.5 h-3.5" />
+                <span>Live Tracking</span>
+                {isEmergency && (
+                  <span className="w-2 h-2 rounded-full bg-rose-400 animate-ping" />
+                )}
+              </button>
+
+              <button
+                onClick={() => setActiveView('station')}
+                className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer ${
+                  activeView === 'station'
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'text-neutral-400 hover:text-white hover:bg-neutral-800'
+                }`}
+              >
+                <Building2 className="w-3.5 h-3.5" />
+                <span>Pump Terminal</span>
+                {activeAlert && activeAlert.status === 'alert_sent' && (
+                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+                )}
+              </button>
+
+              <button
+                onClick={() => setActiveView('admin')}
+                className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer ${
+                  activeView === 'admin'
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'text-neutral-400 hover:text-white hover:bg-neutral-800'
+                }`}
+              >
+                <Activity className="w-3.5 h-3.5" />
+                <span>Fleet Admin</span>
+              </button>
+
+              <button
+                onClick={() => setActiveView('history')}
+                className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer ${
+                  activeView === 'history'
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'text-neutral-400 hover:text-white hover:bg-neutral-800'
+                }`}
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>History</span>
+              </button>
+
+              <button
+                onClick={() => setActiveView('map')}
+                className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer ${
+                  activeView === 'map'
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'text-neutral-400 hover:text-white hover:bg-neutral-800'
+                }`}
+              >
+                <MapIcon className="w-3.5 h-3.5" />
+                <span>Map Radar</span>
+              </button>
+
+              <button
+                onClick={() => setActiveView('split')}
+                className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer ${
+                  activeView === 'split'
+                    ? 'bg-amber-500 text-neutral-950 font-bold shadow-sm'
+                    : 'text-neutral-400 hover:text-white hover:bg-neutral-800'
+                }`}
+                title="View Rider and Station software side-by-side"
+              >
+                <Columns className="w-3.5 h-3.5" />
+                <span>Dual View</span>
+              </button>
+            </nav>
+
+            {/* Right Action Icons & Emergency Callout */}
+            <div className="flex items-center gap-2">
+              {/* Primary Emergency Action */}
+              <button
+                onClick={onOpenEmergencyWizard}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-500 text-white shadow-md shadow-rose-900/30 transition-transform active:scale-95 cursor-pointer"
+              >
+                <ShieldAlert className="w-4 h-4 animate-pulse" />
+                <span className="hidden sm:inline">REQUEST FUEL</span>
+                <span className="sm:hidden">SOS</span>
+              </button>
+
+              {/* Siren Audio Toggle */}
+              <button
+                onClick={() => setIsMuted(!isMuted)}
+                title={isMuted ? 'Unmute Emergency Siren' : 'Mute Emergency Siren'}
+                className="p-2 rounded-xl bg-neutral-900 border border-neutral-800 text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors cursor-pointer"
+              >
+                {isMuted ? <VolumeX className="w-4 h-4 text-neutral-500" /> : <Volume2 className="w-4 h-4 text-amber-400" />}
+              </button>
+
+              {/* Roadside Safety Hub */}
+              <button
+                onClick={onOpenSafety}
+                title="Roadside Safety & Helplines"
+                className="p-2 rounded-xl bg-neutral-900 border border-neutral-800 text-neutral-400 hover:text-rose-400 hover:bg-neutral-800 transition-colors cursor-pointer"
+              >
+                <LifeBuoy className="w-4 h-4 text-rose-400" />
+              </button>
+
+              {/* Profile / Garage Settings */}
+              <button
+                onClick={onOpenProfile}
+                title="User Profile & Garage Fleet"
+                className="p-2 rounded-xl bg-neutral-900 border border-neutral-800 text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors cursor-pointer"
+              >
+                <User className="w-4 h-4 text-amber-400" />
+              </button>
+            </div>
           </div>
         </div>
+      </header>
+
+      {/* Mobile Bottom Navigation Bar (Essential for Roadside One-Thumb Ergonomics) */}
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-neutral-950/95 backdrop-blur border-t border-neutral-800 px-2 py-1.5">
+        <div className="flex items-center justify-around text-[10px] font-semibold text-neutral-400">
+          <button
+            onClick={() => setActiveView('home')}
+            className={`flex flex-col items-center py-1 px-2 rounded-lg transition-colors cursor-pointer ${
+              activeView === 'home' ? 'text-rose-400 font-bold' : 'hover:text-white'
+            }`}
+          >
+            <Fuel className="w-4 h-4" />
+            <span>Home</span>
+          </button>
+
+          <button
+            onClick={() => setActiveView('track')}
+            className={`relative flex flex-col items-center py-1 px-2 rounded-lg transition-colors cursor-pointer ${
+              activeView === 'track' ? 'text-rose-400 font-bold' : 'hover:text-white'
+            }`}
+          >
+            <Navigation className="w-4 h-4" />
+            <span>Track</span>
+            {isEmergency && (
+              <span className="absolute top-0.5 right-2 w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+            )}
+          </button>
+
+          <button
+            onClick={onOpenEmergencyWizard}
+            className="flex flex-col items-center py-1 px-3 -mt-4 bg-rose-600 text-white rounded-xl shadow-lg shadow-rose-900/50 cursor-pointer"
+          >
+            <ShieldAlert className="w-5 h-5" />
+            <span className="text-[9px] font-black uppercase">RESCUE</span>
+          </button>
+
+          <button
+            onClick={() => setActiveView('station')}
+            className={`flex flex-col items-center py-1 px-2 rounded-lg transition-colors cursor-pointer ${
+              activeView === 'station' ? 'text-blue-400 font-bold' : 'hover:text-white'
+            }`}
+          >
+            <Building2 className="w-4 h-4" />
+            <span>Station</span>
+          </button>
+
+          <button
+            onClick={() => setActiveView('admin')}
+            className={`flex flex-col items-center py-1 px-2 rounded-lg transition-colors cursor-pointer ${
+              activeView === 'admin' ? 'text-amber-400 font-bold' : 'hover:text-white'
+            }`}
+          >
+            <Activity className="w-4 h-4" />
+            <span>Fleet</span>
+          </button>
+
+          <button
+            onClick={() => setActiveView('history')}
+            className={`flex flex-col items-center py-1 px-2 rounded-lg transition-colors cursor-pointer ${
+              activeView === 'history' ? 'text-white font-bold' : 'hover:text-white'
+            }`}
+          >
+            <History className="w-4 h-4" />
+            <span>History</span>
+          </button>
+        </div>
       </div>
-    </header>
+    </>
   );
 };

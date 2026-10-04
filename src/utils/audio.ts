@@ -1,10 +1,21 @@
+/**
+ * Audio feedback manager utilizing the standard Web Audio API (`AudioContext`).
+ * Synthesizes dynamic emergency siren frequencies and dispatch alert tones without
+ * requiring external MP3 or audio asset downloads.
+ */
 class SoundManager {
   private ctx: AudioContext | null = null;
   private isMuted: boolean = false;
 
-  private initCtx() {
+  /**
+   * Initializes or resumes the Web Audio Context lazily upon first user interaction
+   * to comply with browser autoplay policies.
+   */
+  private initCtx(): void {
     if (!this.ctx && typeof window !== 'undefined') {
-      const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioContextClass =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioContextClass) {
         this.ctx = new AudioContextClass();
       }
@@ -14,15 +25,25 @@ class SoundManager {
     }
   }
 
-  public setMuted(muted: boolean) {
+  /**
+   * Updates mute state for all acoustic notifications.
+   * @param muted Boolean flag indicating whether sound is muted
+   */
+  public setMuted(muted: boolean): void {
     this.isMuted = muted;
   }
 
+  /**
+   * Returns current mute setting.
+   */
   public getIsMuted(): boolean {
     return this.isMuted;
   }
 
-  public playDryAlertAlarm() {
+  /**
+   * Synthesizes a high-urgency alternating sawtooth warble alarm for zero-fuel emergencies.
+   */
+  public playDryAlertAlarm(): void {
     if (this.isMuted) return;
     try {
       this.initCtx();
@@ -53,7 +74,11 @@ class SoundManager {
     }
   }
 
-  public playStationIncomingChime() {
+  /**
+   * Synthesizes an arpeggiated 4-note chime signaling an incoming emergency ticket
+   * at the petrol pump operator console.
+   */
+  public playStationIncomingChime(): void {
     if (this.isMuted) return;
     try {
       this.initCtx();
@@ -79,11 +104,14 @@ class SoundManager {
         osc.stop(now + i * 0.1 + 0.38);
       });
     } catch {
-      // Ignore audio failure
+      // Audio failure safely ignored
     }
   }
 
-  public playDispatchAssignedTone() {
+  /**
+   * Synthesizes a confirmation tone when a roadside runner unit is dispatched.
+   */
+  public playDispatchAssignedTone(): void {
     if (this.isMuted) return;
     try {
       this.initCtx();
@@ -113,7 +141,10 @@ class SoundManager {
     }
   }
 
-  public playSuccessChime() {
+  /**
+   * Synthesizes a pleasant C-major chord confirming refuel completion and emergency resolution.
+   */
+  public playSuccessChime(): void {
     if (this.isMuted) return;
     try {
       this.initCtx();
