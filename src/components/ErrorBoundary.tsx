@@ -1,10 +1,11 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { ShieldAlert, RotateCcw, RefreshCw, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { ShieldAlert, RotateCcw, RefreshCw, AlertTriangle, Home, WifiOff, MapPinOff } from 'lucide-react';
 
 export interface ErrorBoundaryProps {
   children: ReactNode;
   fallbackTitle?: string;
   onReset?: () => void;
+  onNavigateHome?: () => void;
   fallbackRender?: (error: Error, reset: () => void) => ReactNode;
 }
 
@@ -12,6 +13,40 @@ export interface ErrorBoundaryState {
   hasError: boolean;
   error: Error | null;
   errorId: string;
+}
+
+/**
+ * Sanitizes and categorizes runtime errors into user-friendly roadside operational guidance
+ * without ever exposing internal stack traces, API keys, credentials, or file paths.
+ */
+function getErrorUserGuidance(error: Error | null): {
+  headline: string;
+  detail: string;
+  iconType: 'gps' | 'network' | 'generic';
+} {
+  const msg = (error?.message || '').toLowerCase();
+
+  if (msg.includes('geolocation') || msg.includes('position') || msg.includes('location') || msg.includes('coordinates')) {
+    return {
+      headline: 'Location & GPS Signal Interrupted',
+      detail: 'The GPS receiver could not determine your accurate road section. You can select an address manually or choose from preset roadside scenarios.',
+      iconType: 'gps',
+    };
+  }
+
+  if (msg.includes('network') || msg.includes('fetch') || msg.includes('offline') || msg.includes('timeout')) {
+    return {
+      headline: 'Connection or Telemetry Timeout',
+      detail: 'The cellular dispatch link experienced temporary latency. Cached emergency contacts and local terminal data are still available.',
+      iconType: 'network',
+    };
+  }
+
+  return {
+    headline: 'Component Temporarily Isolated',
+    detail: 'An unexpected runtime state occurred. The primary roadside emergency dispatch engine is operating normally, and your session is protected.',
+    iconType: 'generic',
+  };
 }
 
 /**
@@ -68,11 +103,22 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     });
   };
 
+  public handleNavigateHome = () => {
+    this.handleReset();
+    if (this.props.onNavigateHome) {
+      this.props.onNavigateHome();
+    } else if (typeof window !== 'undefined') {
+      window.location.hash = '#home';
+    }
+  };
+
   public override render() {
     if (this.state.hasError && this.state.error) {
       if (this.props.fallbackRender) {
         return this.props.fallbackRender(this.state.error, this.handleReset);
       }
+
+      const guidance = getErrorUserGuidance(this.state.error);
 
       return (
         <div 
@@ -99,17 +145,19 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           </div>
 
           {/* User-Friendly Sanitized Message (Never leaks stack traces or tokens) */}
-          <div className="p-3 bg-neutral-950/90 rounded-xl border border-neutral-800 text-xs space-y-1">
-            <div className="flex items-center gap-1.5 text-neutral-300 font-medium">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span>Status: Component temporarily isolated</span>
+          <div className="p-3 bg-neutral-950/90 rounded-xl border border-neutral-800 text-xs space-y-1.5">
+            <div className="flex items-center gap-1.5 text-neutral-300 font-semibold">
+              {guidance.iconType === 'gps' && <MapPinOff className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+              {guidance.iconType === 'network' && <WifiOff className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+              {guidance.iconType === 'generic' && <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+              <span>{guidance.headline}</span>
             </div>
-            <p className="text-neutral-400 text-[11px] pl-5">
-              The roadside emergency dispatch engine is operating normally. You can retry this view or continue using other terminal features.
+            <p className="text-neutral-400 text-[11px] leading-relaxed pl-5">
+              {guidance.detail}
             </p>
           </div>
 
-          {/* Action Buttons */}
+          {/* Action Buttons: Retry, Safe Home, and Reload */}
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               onClick={this.handleReset}
@@ -117,6 +165,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Retry Component</span>
+            </button>
+
+            <button
+              onClick={this.handleNavigateHome}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+            >
+              <Home className="w-3.5 h-3.5" />
+              <span>Return to Safe Home</span>
             </button>
 
             <button

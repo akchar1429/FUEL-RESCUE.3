@@ -1,12 +1,12 @@
-# FUEL-RESCUE: Emergency Roadside Fuel Assistance Platform
+# FUEL-RESCUE
 
-**FUEL-RESCUE** is a 24/7 on-demand emergency roadside assistance and telemetry platform engineered for motorists and riders stranded with an empty fuel tank. The platform unites real-time GPS telemetry, multi-vehicle garage management, intelligent dispatch matching to certified petrol stations, live turn-by-turn runner tracking, transparent pricing, and two-way encrypted roadside coordination.
+**FUEL-RESCUE** is a 24/7 on-demand roadside emergency assistance platform engineered for motorists and riders stranded with an empty fuel tank. It integrates real-time GPS telemetry, multi-vehicle garage management, intelligent dispatch matching to certified petrol stations, live turn-by-turn runner tracking, transparent pricing, and two-way encrypted roadside coordination.
 
 ---
 
-## 1. Project Overview
+## Project Overview
 
-Running out of fuel on a remote highway or in dense city traffic creates acute safety hazards. **FUEL-RESCUE** solves this by bridging stranded motorists with nearby registered petrol stations capable of rapid mobile jerry-can delivery:
+Running out of fuel on a remote highway or in dense city traffic creates severe safety hazards. **FUEL-RESCUE** bridges stranded motorists with nearby registered petrol stations capable of rapid mobile jerry-can delivery:
 
 - **Instant Zero-Click Roadside Triage:** IoT sensor simulation detects dry tanks (`< 0.1L`) or reserve warnings (`< 15%`) and primes rapid-dispatch protocols.
 - **5-Step Guided Dispatch Wizard:** Guides motorists through GPS pin verification, vehicle selection, fuel grade specification, canister size selection, and itemized transparent billing.
@@ -15,22 +15,33 @@ Running out of fuel on a remote highway or in dense city traffic creates acute s
 
 ---
 
-## 2. Features
+## Features
 
 - **Automated Station Polling Engine:**
   - Automated 5-second polling loop (`setInterval`) queries the emergency queue and event bus without user intervention.
   - Dedicated **"Last Checked: [hh:mm:ss]"** timestamp display element with live sync indicators.
   - Visual **RSSI Telemetry Indicator** (4-bar animated ladder with dBm readout) that fluctuates based on mock cellular RF signal quality.
 - **5-Step Emergency Request Wizard (`src/components/EmergencyRequestWizard.tsx`):**
-  - **Step 1:** GPS location detection with horizontal accuracy radius and highway section notes.
-  - **Step 2:** Saved vehicle selector from garage or custom vehicle category (Bike, Scooter, Car, Van, Truck).
-  - **Step 3:** Fuel grade selector: Petrol 91, Petrol 95, Premium Unleaded, Diesel, or EV Rapid Mobile Boost.
-  - **Step 4:** Standardized certified emergency canisters (2L, 3L, 5L, 10L) or custom volume slider (1L–20L).
-  - **Step 5:** Transparent itemized invoice (Fuel cost + Roadside delivery fee + Platform service fee) with Card, Cash, or UPI payment options.
-- **Station Terminal Console (`src/components/PetrolPumpTerminal.tsx`):**
+  - **Step 1 — Detect Location:** Geocoded address, accuracy indicator, manual landmark and highway section notes.
+  - **Step 2 — Select Vehicle:** Quick-pick from saved garage fleet or choose vehicle category (Motorbike, Scooter, Car, Van, Truck) with registration plate.
+  - **Step 3 — Select Fuel:** Petrol 95 (Premium), Petrol 91 (Regular), High Octane 98, Diesel, or EV Emergency Mobile Rapid Boost.
+  - **Step 4 — Select Quantity:** Certified emergency fuel can volume presets (2L, 3L, 5L, 10L) or custom volume slider (1L–20L).
+  - **Step 5 — Summary & Pricing:** Transparent itemized invoice (Fuel cost + Roadside delivery fee + 24/7 service fee = Total amount due), payment method selector (Card/POS, Cash, or UPI/Digital), and one-click dispatch confirmation.
+- **Dedicated Live Request Tracking (`src/components/LiveTrackingScreen.tsx`):**
+  - 8-stage visual lifecycle progress indicator:
+    `Request Created` ➔ `Searching Provider` ➔ `Provider Accepted` ➔ `Runner Assigned` ➔ `On The Way` ➔ `Driver Arrived` ➔ `Fueling In Progress` ➔ `Fuel Delivered`.
+  - Field driver card with driver name, vehicle registration, fuel canister payload, and direct phone call link.
+  - Two-way encrypted roadside chat with 1-tap pre-written emergency response chips.
+  - Itemized billing breakdown and receipt generation.
+- **Station Terminal Console (`src/components/PetrolPumpTerminal.tsx` - "Their Own Software"):**
   - Incoming emergency alert strobe with sound chime deduplication (`prevAlertIdRef`).
   - Mobile rescue driver selection and jerry-can inventory reservation.
   - Milestone dispatch updater: `dispatch_assigned` ➔ `en_route` ➔ `arrived` ➔ `completed`.
+  - Online / Offline availability toggle controlling automated smart matching.
+- **Central Dispatch & Fleet Admin Dashboard (`src/components/AdminDashboard.tsx`):**
+  - High-level KPIs: Active Rescue Requests, Completed Missions, Available Stations, and Total Revenue.
+  - Station fleet provider table with real-time online/offline toggling.
+  - Live emergency ticket inspector with customer coordinates and fuel demands.
 - **Live GPS Navigation Radar (`src/components/InteractiveMap.tsx`):**
   - High-contrast OpenStreetMap & CartoDB tiles.
   - Custom SVG markers for stranded vehicle, nearby petrol depots, and active runner vans with dispatch route polylines.
@@ -38,10 +49,12 @@ Running out of fuel on a remote highway or in dense city traffic creates acute s
   - 1-tap direct emergency dialing for National Emergency Services (112 / 911) and Highway Police (1033).
   - Strobe Screen Beacon to flag incoming runners at night.
   - Roadside safety checklist (hazard lights, guardrail positioning, warning triangles).
+- **Dual Software Simulator (`split` view in `src/App.tsx`):**
+  - Preserves the side-by-side terminal simulator where engineers can test the bike's IoT fuel level, watch the distress broadcast hit the station software, assign a runner, and monitor the customer's dashboard in real-time.
 
 ---
 
-## 3. Technology Stack
+## Technology Stack
 
 - **Core Framework:** React 19 (`react`, `react-dom`)
 - **Build Tool:** Vite 8 with `@vitejs/plugin-react`
@@ -54,7 +67,7 @@ Running out of fuel on a remote highway or in dense city traffic creates acute s
 
 ---
 
-## 4. Project Structure
+## Project Structure
 
 ```text
 /
@@ -62,7 +75,7 @@ Running out of fuel on a remote highway or in dense city traffic creates acute s
 ├── package.json                   # Dependencies, scripts (dev, build, test, lint)
 ├── tsconfig.json                  # Strict TypeScript compiler options
 ├── vite.config.ts                 # Vite bundler and Tailwind configuration
-├── metadata.json                  # Applet metadata and permissions
+├── metadata.json                  # Applet metadata and capabilities
 ├── src/
 │   ├── main.tsx                   # React root mount entry point
 │   ├── App.tsx                    # Top-level state orchestration and router
@@ -71,7 +84,7 @@ Running out of fuel on a remote highway or in dense city traffic creates acute s
 │   ├── components/                # Modular UI components
 │   │   ├── AdminDashboard.tsx         # Fleet & network revenue oversight
 │   │   ├── EmergencyRequestWizard.tsx # 5-step guided request wizard
-│   │   ├── ErrorBoundary.tsx          # Resilient component error isolator
+│   │   ├── ErrorBoundary.tsx          # Resilient component error isolator with safe home navigation
 │   │   ├── HomeScreen.tsx             # Main dashboard & active rescue cards
 │   │   ├── InteractiveMap.tsx         # Leaflet GPS map with dispatch routes
 │   │   ├── LiveTrackingScreen.tsx     # 8-stage visual delivery tracker
@@ -84,23 +97,28 @@ Running out of fuel on a remote highway or in dense city traffic creates acute s
 │   │   ├── SosShareModal.tsx          # WhatsApp and SMS dispatch broadcaster
 │   │   ├── ToastNotification.tsx      # Transient system alert banners
 │   │   └── UserProfileModal.tsx       # ICE contacts and garage vehicles
+│   ├── services/                  # Core domain and dispatch services
+│   │   ├── authService.ts             # User session, profile validation & RBAC rules
+│   │   └── fuelRequestService.ts      # Request creation, validation, pricing & FSM lifecycle
 │   ├── data/                      # Fixtures and initial state
 │   │   ├── mockStations.ts            # Registered petrol stations & fleet inventory
 │   │   └── mockUserData.ts            # User profile and completed past receipts
 │   ├── utils/                     # Pure utility modules
 │   │   ├── audio.ts                   # Web Audio API emergency synthesizer
 │   │   └── geo.ts                     # Haversine distance, formatting, presets
-│   └── __tests__/                 # Unit test suite
+│   └── __tests__/                 # Comprehensive unit test suite (64 tests)
 │       ├── audio.test.ts              # SoundManager audio resiliency tests
-│       ├── errorBoundary.test.ts      # ErrorBoundary isolation & reset tests
-│       ├── geo.test.ts                # Haversine distance, coords & SOS tests
+│       ├── authService.test.ts        # Authentication, profile & role authorization tests
+│       ├── errorBoundary.test.ts      # ErrorBoundary isolation, reset & home navigation tests
+│       ├── fuelRequestService.test.ts # Request validation, creation & FSM status transitions
+│       ├── geo.test.ts                # Haversine distance, coords & SOS text tests
 │       ├── pricing.test.ts            # Transparent pricing & fee calculation tests
 │       └── station.test.ts            # Station inventory & proximity matching tests
 ```
 
 ---
 
-## 5. Setup & Installation
+## Installation & Setup
 
 ### Prerequisites
 - Node.js (version 20.x or 22.x recommended)
@@ -119,9 +137,9 @@ Running out of fuel on a remote highway or in dense city traffic creates acute s
 
 ---
 
-## 6. Environment Variables
+## Environment Variables
 
-Create a `.env` file from `.env.example` if external overrides are needed:
+Define environment variables in `.env` based on `.env.example`:
 
 ```bash
 cp .env.example .env
@@ -129,17 +147,17 @@ cp .env.example .env
 
 | Variable | Description | Default |
 | :--- | :--- | :--- |
-| `PORT` | Local development server port | `3000` |
-| `HOST` | Development host binding | `0.0.0.0` |
+| `PORT` | Development server HTTP port | `3000` |
+| `HOST` | Development server host binding | `0.0.0.0` |
 
-*Note: FUEL-RESCUE uses client-side state hydration with localized storage; no proprietary backend secrets or cloud API keys are exposed to client bundles.*
+*Note: FUEL-RESCUE uses client-side reactive state hydration backed by localized storage; no proprietary backend secrets or cloud API keys are exposed to client bundles.*
 
 ---
 
-## 7. Running the Application
+## Running the Application
 
-### Development Mode
-Start the Vite development server with hot reload:
+### Development Server
+Start the development server with hot module replacement:
 ```bash
 npm run dev
 ```
@@ -165,34 +183,40 @@ npm run lint
 
 ---
 
-## 8. Unit Testing
+## Unit Testing
 
 ### Testing Framework & Architecture
-FUEL-RESCUE uses the **Node.js Native Test Runner (`node:test`)** combined with **`node:assert/strict`** and executed via **`tsx`**. This setup provides instant TypeScript execution without compilation overhead, zero third-party testing dependencies, and TAP-compliant reporting.
+FUEL-RESCUE uses the **Node.js Native Test Runner (`node:test`)** combined with **`node:assert/strict`** and executed via **`tsx`** (`v4.23+`). This setup provides:
+- Instant TypeScript execution without compilation build steps.
+- Zero external testing dependencies or runtime drift.
+- Standard Test Anything Protocol (TAP v13) reporting.
 
-### Test File Structure
-All test files are organized under `src/__tests__/`:
+### Test Structure & Coverage
+The project includes **64 unit tests** across 7 test suites under `src/__tests__/`:
 
-- **`src/__tests__/geo.test.ts`**:
-  - `calculateDistanceKm()`: Validates spherical Haversine formula against known coordinates, verifies zero distance for identical coordinates, tests transcontinental distances, antipodal coordinate edge cases, and hemispheric variations.
-  - `formatDistance()`: Validates meter formatting for distances `< 1.0 km` (e.g. `450 m`, `1 m`, `0 m`) and kilometer formatting for distances `≥ 1.0 km` (e.g. `1.0 km`, `3.4 km`).
-  - `formatCoordinates()`: Validates nautical notation (`° N`, `° S`, `° E`, `° W`) and decimal precision.
-  - `getGoogleMapsUrl()`: Validates query URI construction for field navigation.
-  - `generateSosShareText()`: Validates multi-line roadside message formatting with and without landmark notes.
-- **`src/__tests__/station.test.ts`**:
-  - `mockStations data integrity`: Validates station IDs, phone numbers, coordinates, certified emergency jerry can stock (`2L`, `5L`, `10L`), and positive fuel prices in Indian Rupees (`₹`).
-  - `Proximity Matching Algorithm`: Validates ascending distance sorting, nearest station detection, and filtering of offline stations (`isOnline: false`).
-- **`src/__tests__/pricing.test.ts`**:
-  - `calculateEmergencyFuelBill()`: Validates itemized fuel cost, base delivery fees (₹150.00), service charges (₹50.00), and total pricing.
-  - Validates decimal quantities (e.g. 3.5L), boundary checks, and Indian Rupee locale formatting (`₹1,345.00`).
-  - Error cases: Throws descriptive errors on non-positive fuel volumes (`liters <= 0`) or invalid prices (`pricePerLiter <= 0` or `NaN`).
-- **`src/__tests__/audio.test.ts`**:
-  - `SoundManager`: Tests initial state, mute/unmute toggling, and verifies that Web Audio API methods safely handle headless/uninitialized browser environments without throwing uncaught exceptions.
-- **`src/__tests__/errorBoundary.test.ts`**:
-  - `ErrorBoundary`: Validates `getDerivedStateFromError`, unique error reference ID generation (`ERR-...`), component state reset, and `onReset` callbacks.
+1. **`src/__tests__/fuelRequestService.test.ts`**:
+   - **Fuel Request Creation:** Validates unique `FR-...` ID generation, timestamping, station linkage, and itemized billing summary.
+   - **Input Validation:** Enforces minimum volume (`≥ 1.0L`), maximum portable volume (`≤ 20.0L`), rejection of non-numeric/NaN inputs, fuel grade verification, vehicle model/plate non-empty checks, and payment method validation.
+   - **Location Handling:** Rejects out-of-bounds latitude (`< -90` or `> 90`) and longitude (`< -180` or `> 180`), empty street addresses, and NaN values.
+   - **Request Status Updates (FSM Lifecycle):** Tests valid transitions (`alert_sent` ➔ `acknowledged_by_station` ➔ `dispatch_assigned` ➔ `en_route` ➔ `arrived` ➔ `refueling_in_progress` ➔ `completed`), emergency cancellation from any active status, and rejects illegal jumps (e.g. `alert_sent` directly to `completed`) or transitions from terminal states.
+2. **`src/__tests__/authService.test.ts`**:
+   - **User Authentication:** Validates session creation, session token generation (`fr_tok_...`), and expiration timestamps.
+   - **Profile Validation:** Enforces name length (min 2 characters), phone number digit length (min 8 digits), email regular expression formatting, and mandatory ICE (In Case of Emergency) contact information.
+   - **Vehicle Validation:** Rejects unsupported categories, empty plates, and non-positive tank capacities.
+   - **Role-Based Authorization:** Verifies action permissions across `motorist`, `station_operator`, and `fleet_admin` roles.
+3. **`src/__tests__/geo.test.ts`**:
+   - Validates the spherical Haversine formula against known coordinates, verifies zero distance for identical coordinates, long-range transcontinental distances, equator-to-pole distances, meter formatting (`< 1 km`), kilometer formatting (`≥ 1 km`), and nautical coordinate notation.
+4. **`src/__tests__/station.test.ts`**:
+   - Validates station data models, certified emergency jerry can stock (`2L`, `5L`, `10L`), positive fuel prices in Indian Rupees (`₹`), dispatch units, and ascending proximity ranking.
+5. **`src/__tests__/pricing.test.ts`**:
+   - Validates itemized fuel cost, base delivery fees (₹150.00), platform service charges (₹50.00), total billing, decimal volumes (e.g. 3.5L), boundary checks, and error throwing on non-positive volumes or invalid prices.
+6. **`src/__tests__/audio.test.ts`**:
+   - Validates `SoundManager` audio feedback utilities, mute/unmute toggling, and verifies that Web Audio API methods safely handle headless/uninitialized browser environments without throwing uncaught exceptions.
+7. **`src/__tests__/errorBoundary.test.ts`**:
+   - Validates `getDerivedStateFromError`, unique error reference ID generation (`ERR-...`), component state reset, `onReset` callbacks, and safe home navigation (`handleNavigateHome`).
 
 ### How to Run the Tests
-Run the entire unit test suite:
+Run the entire test suite:
 ```bash
 npm test
 ```
@@ -206,7 +230,7 @@ npm run test:watch
 ### Interpreting Test Results
 Tests output standard **TAP version 13** format:
 - `ok <number> - <test description>`: Test passed successfully.
-- `not ok <number> - <test description>`: Test failed, accompanied by an `AssertionError` with expected vs actual values and stack trace.
+- `not ok <number> - <test description>`: Test failed, accompanied by an `AssertionError` with expected vs actual values.
 - Final summary displays total tests, suites passed, duration in milliseconds, and exit status code `0`.
 
 ### Known Testing Limitations
@@ -214,13 +238,16 @@ Tests output standard **TAP version 13** format:
 
 ---
 
-## 9. Error Handling & Error Boundaries
+## Error Handling & Error Boundaries
 
 ### Architecture & Implementation
 FUEL-RESCUE implements an isolated error containment architecture using **`src/components/ErrorBoundary.tsx`**. Rather than allowing an unexpected runtime exception in a sub-view (such as a map tile render failure or a Web Audio autoplay rejection) to crash the entire application, each view is wrapped independently:
 
 ```tsx
-<ErrorBoundary fallbackTitle="Petrol Pump Terminal Encountered an Error">
+<ErrorBoundary 
+  fallbackTitle="Petrol Pump Terminal Encountered an Error"
+  onNavigateHome={() => setActiveView('home')}
+>
   <PetrolPumpTerminal ... />
 </ErrorBoundary>
 ```
@@ -229,30 +256,21 @@ FUEL-RESCUE implements an isolated error containment architecture using **`src/c
 1. **Map Engine Failures:** Catches Leaflet canvas detachment or corrupted coordinate inputs.
 2. **Audio Autoplay Restrictions:** Gracefully falls back when browsers suspend un-interacted `AudioContext` instances.
 3. **Storage Hydration Faults:** Catches malformed JSON in `localStorage` and falls back to clean application fixtures.
-4. **Geolocation Timeouts:** Handles browser GPS permission rejections gracefully with manual coordinate fallbacks.
+4. **Geolocation Timeouts & Rejections:** Handles browser GPS permission rejections gracefully with manual coordinate fallbacks.
+5. **Network Latency & Telemetry Timeouts:** Catches offline states or polling timeouts and displays sanitized network recovery advice.
 
 ### Fallback UI & Security Design
-- **Privacy & Security Protection:** The fallback UI **never** leaks stack traces, class names, API keys, or memory addresses to the user interface.
+- **Privacy & Security Protection:** The fallback UI **never** leaks stack traces, class names, API keys, credentials, or internal memory addresses to the user interface.
 - **Unique Reference ID:** Generates an opaque error reference code (e.g. `ERR-M3K9A-412`) for support and debugging.
-- **Graceful Controls:** Displays a non-intrusive container with **"Retry Component"** (resets error state) and **"Reload App"** buttons.
+- **User Actions:**
+  - **"Retry Component":** Invokes `handleReset()` to re-attempt rendering.
+  - **"Return to Safe Home":** Resets the component state and smoothly navigates the user back to the primary Home dashboard.
+  - **"Reload App":** Triggers browser reload as a last resort.
 - **Internal Logging:** Full stack traces and component stack contexts are securely logged to `console.error` with timestamps.
-
-### Adding New Error Boundaries
-Developers can wrap any component tree:
-```tsx
-import { ErrorBoundary } from './components/ErrorBoundary';
-
-<ErrorBoundary 
-  fallbackTitle="Custom Service Error" 
-  onReset={() => console.log('Recovered')}
->
-  <MyFeatureComponent />
-</ErrorBoundary>
-```
 
 ---
 
-## 10. API Documentation
+## API Documentation
 
 FUEL-RESCUE defines strict RESTful API contracts used by vehicle IoT telemetry, customer applications, and station terminal consoles:
 
@@ -280,7 +298,7 @@ FUEL-RESCUE defines strict RESTful API contracts used by vehicle IoT telemetry, 
   ```
   - **Required Fields:** `bikeId` (string), `currentFuelLiters` (number), `tankCapacityLiters` (number), `isDry` (boolean), `location.latitude` (number), `location.longitude` (number), `location.address` (string).
   - **Optional Fields:** `fuelPercentage` (number), `isReserve` (boolean), `batteryLevel` (number), `location.landmark` (string).
-* **Response Format:** `200 OK` (JSON)
+* **Response Structure:** `200 OK` (JSON)
   ```json
   {
     "status": "success",
@@ -320,10 +338,10 @@ FUEL-RESCUE defines strict RESTful API contracts used by vehicle IoT telemetry, 
   ```
   - **Required Fields:** `vehicleCategory` (string), `vehicleModel` (string), `licensePlate` (string), `fuelType` (string), `quantityLiters` (number), `location` (object), `paymentMethod` (enum).
   - **Optional Fields:** `targetStationId` (string), `operatorNotes` (string).
-* **Response Format:** `201 Created` (JSON)
+* **Response Structure:** `201 Created` (JSON)
   ```json
   {
-    "id": "REQ-174829",
+    "id": "FR-174829",
     "status": "alert_sent",
     "timestamp": "10:35 AM",
     "payment": {
@@ -359,10 +377,10 @@ FUEL-RESCUE defines strict RESTful API contracts used by vehicle IoT telemetry, 
   ```
   - **Required Fields:** `status` (`'acknowledged_by_station'` | `'dispatch_assigned'` | `'en_route'` | `'arrived'` | `'refueling_in_progress'` | `'completed'` | `'cancelled'`).
   - **Optional Fields:** `unitId` (string), `etaMinutes` (number), `operatorNotes` (string).
-* **Response Format:** `200 OK` (JSON)
+* **Response Structure:** `200 OK` (JSON)
   ```json
   {
-    "id": "REQ-174829",
+    "id": "FR-174829",
     "status": "en_route",
     "updatedAt": "10:42 AM"
   }
@@ -386,7 +404,7 @@ FUEL-RESCUE defines strict RESTful API contracts used by vehicle IoT telemetry, 
     "text": "Mobile fuel unit has departed station. Look out for hazard lights."
   }
   ```
-* **Response Format:** `201 Created` (JSON)
+* **Response Structure:** `201 Created` (JSON)
 
 ---
 
@@ -399,11 +417,11 @@ FUEL-RESCUE defines strict RESTful API contracts used by vehicle IoT telemetry, 
   - `lng` (required, number): Longitude.
   - `fuelType` (optional, string): Filter by stations carrying specific fuel.
   - `radiusKm` (optional, number, default: `15`): Maximum search radius.
-* **Response Format:** `200 OK` (JSON array of `PetrolStation` objects with calculated `distanceKm`).
+* **Response Structure:** `200 OK` (JSON array of `PetrolStation` objects with calculated `distanceKm`).
 
 ---
 
-## 11. Database Schema
+## Database Schema
 
 FUEL-RESCUE uses a structured, document-oriented schema optimized for fast spatial queries, concurrent polling, and transactional safety:
 
@@ -413,6 +431,7 @@ UserProfile (Motorist Account)
  ├── Saved Addresses
  └── Active / Past Requests (FuelAlert[])
        ├── Target Station (PetrolStation)
+       │     └── Active Units (DispatchUnit[])
        ├── Assigned Runner (DispatchUnit)
        ├── Itemized Invoice (PaymentDetails)
        └── Encrypted Messages (StationMessage[])
@@ -441,7 +460,7 @@ UserProfile (Motorist Account)
 #### 2. `FuelAlerts` (`FuelAlert`)
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | `string` | Yes | Primary Key (`REQ-...`) |
+| `id` | `string` | Yes | Primary Key (`FR-...`) |
 | `bikeId` | `string` | Yes | Associated vehicle telemetry identifier |
 | `riderName` | `string` | Yes | Stranded motorist name |
 | `riderPhone` | `string` | Yes | Telephone number |
@@ -471,7 +490,7 @@ UserProfile (Motorist Account)
 
 ---
 
-## 12. Authentication & Authorization
+## Authentication
 
 - **Client Session Integrity:** Motorist profiles and vehicles are tied to localized secure storage tokens.
 - **Role-Based Perspectives:**
@@ -481,7 +500,7 @@ UserProfile (Motorist Account)
 
 ---
 
-## 13. Troubleshooting
+## Troubleshooting
 
 ### 1. GPS Location Not Detected
 - **Cause:** Browser denied location access or device GPS is toggled off.
@@ -497,7 +516,7 @@ UserProfile (Motorist Account)
 
 ---
 
-## 14. Future Improvements
+## Future Enhancements
 
 1. **Hardware Bluetooth/OBD-II Dongle Integration:** Direct Web Bluetooth API link to vehicle OBD-II ports for real-time fuel float sensor ingestion without manual simulation.
 2. **Offline SMS Fallback Gateway:** Automatic SMS transmission fallback via GSM modem when mobile internet connection drops below `-100 dBm`.

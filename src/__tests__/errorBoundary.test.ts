@@ -36,7 +36,6 @@ describe('ErrorBoundary Component Unit Tests', () => {
       },
     });
 
-    // Mock setState method on the component instance for unit test environment
     boundary.setState = function (updater: any) {
       const nextState = typeof updater === 'function' ? updater(this.state) : updater;
       this.state = { ...this.state, ...nextState };
@@ -54,5 +53,31 @@ describe('ErrorBoundary Component Unit Tests', () => {
     assert.strictEqual(boundary.state.error, null, 'error should be cleared to null');
     assert.strictEqual(boundary.state.errorId, '', 'errorId should be cleared');
     assert.strictEqual(resetInvoked, true, 'onReset callback should be called');
+  });
+
+  it('safely handles onNavigateHome invocation to return user to safe screen', () => {
+    let homeNavigated = false;
+    const boundary = new ErrorBoundary({
+      children: null,
+      onNavigateHome: () => {
+        homeNavigated = true;
+      },
+    });
+
+    boundary.setState = function (updater: any) {
+      const nextState = typeof updater === 'function' ? updater(this.state) : updater;
+      this.state = { ...this.state, ...nextState };
+    };
+
+    boundary.state = {
+      hasError: true,
+      error: new Error('Simulated map crash'),
+      errorId: 'ERR-TEST-002',
+    };
+
+    boundary.handleNavigateHome();
+
+    assert.strictEqual(homeNavigated, true, 'onNavigateHome callback must be called');
+    assert.strictEqual(boundary.state.hasError, false, 'hasError should reset upon navigating home');
   });
 });

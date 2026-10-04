@@ -560,6 +560,12 @@ export default function App() {
   };
 
   // STATION SOFTWARE ACTIONS
+  /**
+   * Station Incident Acknowledgement:
+   * Transitions ticket from 'alert_sent' to 'acknowledged_by_station'.
+   * Signals the stranded motorist that an operator has assumed command of the ticket,
+   * stamps acknowledgedAt, and appends a verified dispatch desk message.
+   */
   const handleAcknowledgeAlert = () => {
     if (!activeAlert) return;
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -587,6 +593,11 @@ export default function App() {
     addNotification('Provider Acknowledged', `${currentStation.name} accepted your fuel emergency.`, 'dispatch');
   };
 
+  /**
+   * Field Runner Dispatch Assignment:
+   * Transitions status to 'dispatch_assigned', links the specific mobile unit (driver, plate, vehicle type),
+   * records the certified jerry-can size, and broadcasts runner telemetry to customer.
+   */
   const handleAssignDispatch = (unit: DispatchUnit, fuelCan: '2L' | '5L' | '10L', customNote: string) => {
     if (!activeAlert) return;
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -918,7 +929,7 @@ export default function App() {
 
         {/* VIEW 2: LIVE REQUEST TRACKING */}
         {activeView === 'track' && (
-          <ErrorBoundary fallbackTitle="Live Tracking Screen Encountered an Error">
+          <ErrorBoundary fallbackTitle="Live Tracking Screen Encountered an Error" onNavigateHome={() => setActiveView('home')}>
             {activeAlert ? (
               <div className="space-y-6">
                 <LiveTrackingScreen
@@ -970,7 +981,7 @@ export default function App() {
         {/* VIEW 3: PETROL PUMP TERMINAL ("THEIR OWN SOFTWARE") */}
         {activeView === 'station' && (
           <div className="max-w-4xl mx-auto space-y-6">
-            <ErrorBoundary fallbackTitle="Petrol Pump Terminal Encountered an Error">
+            <ErrorBoundary fallbackTitle="Petrol Pump Terminal Encountered an Error" onNavigateHome={() => setActiveView('home')}>
               <PetrolPumpTerminal
                 station={currentStation}
                 stations={stations}
@@ -1006,7 +1017,7 @@ export default function App() {
 
         {/* VIEW 4: ADMIN FLEET DASHBOARD */}
         {activeView === 'admin' && (
-          <ErrorBoundary fallbackTitle="Admin Fleet Dashboard Encountered an Error">
+          <ErrorBoundary fallbackTitle="Admin Fleet Dashboard Encountered an Error" onNavigateHome={() => setActiveView('home')}>
             <AdminDashboard
               stations={stations}
               onToggleStationOnline={handleToggleStationOnline}
@@ -1018,7 +1029,7 @@ export default function App() {
 
         {/* VIEW 5: REQUEST HISTORY */}
         {activeView === 'history' && (
-          <ErrorBoundary fallbackTitle="Request History Encountered an Error">
+          <ErrorBoundary fallbackTitle="Request History Encountered an Error" onNavigateHome={() => setActiveView('home')}>
             <RequestHistoryScreen history={history} />
           </ErrorBoundary>
         )}
@@ -1092,7 +1103,7 @@ export default function App() {
                     {bike.ownerName} ({bike.model})
                   </span>
                 </div>
-                <ErrorBoundary fallbackTitle="Rider Dashboard Encountered an Error">
+                <ErrorBoundary fallbackTitle="Rider Dashboard Encountered an Error" onNavigateHome={() => setActiveView('home')}>
                   <RiderDashboard
                     bike={bike}
                     activeAlert={activeAlert}
@@ -1120,7 +1131,7 @@ export default function App() {
                     {currentStation.name}
                   </span>
                 </div>
-                <ErrorBoundary fallbackTitle="Petrol Pump Terminal Encountered an Error">
+                <ErrorBoundary fallbackTitle="Petrol Pump Terminal Encountered an Error" onNavigateHome={() => setActiveView('home')}>
                   <PetrolPumpTerminal
                     station={currentStation}
                     stations={stations}
