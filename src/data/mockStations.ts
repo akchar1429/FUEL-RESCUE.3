@@ -138,3 +138,5 @@ export const INITIAL_PETROL_STATIONS: PetrolStation[] = [
     ],
   },
 ];
+
+export const mockStations = INITIAL_PETROL_STATIONS;

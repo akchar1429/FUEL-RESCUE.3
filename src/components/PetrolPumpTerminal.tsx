@@ -11,6 +11,7 @@ import {
   Fuel, 
   Flame, 
   Radio, 
+  Signal,
   Clock, 
   ExternalLink,
   ShieldCheck,
@@ -73,6 +74,21 @@ export const PetrolPumpTerminal: React.FC<PetrolPumpTerminalProps> = ({
   const [pollHeartbeatCount, setPollHeartbeatCount] = useState<number>(0);
   const [lastAlertDetectedId, setLastAlertDetectedId] = useState<string | null>(null);
 
+  // Mock Live Telemetry Connection & RSSI State
+  // Fluctuates realistically between 3-4 bars (with occasional brief drop to 2 bars)
+  // to reinforce the perception of an active outdoor cellular/IoT connection.
+  const [networkQuality, setNetworkQuality] = useState<{
+    bars: number; // 1 to 4 bars
+    dbm: number;  // e.g. -62 dBm
+    status: 'Excellent' | 'Good' | 'Fair' | 'Weak';
+    protocol: '4G LTE' | 'IoT Cat-M1';
+  }>({
+    bars: 4,
+    dbm: -64,
+    status: 'Excellent',
+    protocol: '4G LTE',
+  });
+
   // Track previous alert to detect brand-new inbound requests via polling
   const prevAlertIdRef = useRef<string | null>(activeAlert?.id || null);
 
@@ -81,7 +97,56 @@ export const PetrolPumpTerminal: React.FC<PetrolPumpTerminalProps> = ({
   const isAwaitingDispatch = isAlertForThisStation && activeAlert.status === 'acknowledged_by_station';
   const isDispatched = isAlertForThisStation && ['dispatch_assigned', 'en_route', 'arrived', 'refueling_in_progress'].includes(activeAlert.status);
 
-  // Poll Execution Handler
+  /**
+   * RF Telemetry Fluctuation Simulator:
+   * Real-world cellular/IoT roadside connections experience natural multipath fading
+   * and atmospheric attenuation (-54 dBm near urban cell towers to -88 dBm in rural highway fringes).
+   * This periodic timer simulates natural signal variance (±3 dBm) to give dispatchers realistic
+   * feedback on cellular link quality without artificial static values.
+   */
+  useEffect(() => {
+    const jitterTimer = setInterval(() => {
+      setNetworkQuality((prev) => {
+        // Natural RF noise jitter (-3 to +3 dBm)
+        const delta = Math.floor(Math.random() * 7) - 3;
+        const targetDbm = Math.min(-54, Math.max(-88, prev.dbm + delta));
+        let bars = 4;
+        let status: 'Excellent' | 'Good' | 'Fair' | 'Weak' = 'Excellent';
+        let protocol: '4G LTE' | 'IoT Cat-M1' = '4G LTE';
+
+        // Categorize RSSI thresholds according to standard 3GPP cellular signal metrics:
+        // >= -68 dBm: Excellent 4G LTE
+        // -69 to -79 dBm: Good 4G LTE
+        // <= -80 dBm: Fair/Marginal fallback to IoT Cat-M1 narrowband
+        if (targetDbm <= -80) {
+          bars = 2;
+          status = 'Fair';
+          protocol = 'IoT Cat-M1';
+        } else if (targetDbm <= -68) {
+          bars = 3;
+          status = 'Good';
+          protocol = '4G LTE';
+        } else {
+          bars = 4;
+          status = 'Excellent';
+          protocol = '4G LTE';
+        }
+
+        return { bars, dbm: targetDbm, status, protocol };
+      });
+    }, 4500);
+
+    return () => clearInterval(jitterTimer);
+  }, []);
+
+  /**
+   * Poll Execution Handler:
+   * 1. Sets transient `isFetching` state for 300ms to drive the spinning network sync indicator in the UI.
+   * 2. Increments `pollHeartbeatCount` and updates `lastPolledAt` with current local timestamp.
+   * 3. Calls `onPollEmergencyAlerts` provided by parent to query global/shared event bus.
+   * 4. Deduplicates audio chimes via `prevAlertIdRef`: only plays the incoming acoustic chime
+   *    when a brand new alert ID appears, preventing auditory annoyance during continuous 5s polling cycles.
+   */
   const executePoll = useCallback(() => {
     setIsFetching(true);
     const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -102,12 +167,16 @@ export const PetrolPumpTerminal: React.FC<PetrolPumpTerminalProps> = ({
     }, 300);
   }, [onPollEmergencyAlerts]);
 
-  // Periodic polling hook: calls onPollEmergencyAlerts every 5 seconds using setInterval
-  // to ensure the operator dashboard updates automatically without user intervention
+  /**
+   * Periodic Polling Hook:
+   * Registers a high-precision `setInterval` that triggers `executePoll()` every 5 seconds (5000ms default),
+   * ensuring that incoming roadside distress signals hit the pump console without requiring manual page reload.
+   * Cleans up the active timer on unmount or when the operator pauses auto-polling.
+   */
   useEffect(() => {
     if (!isPollingActive) return;
 
-    // Immediately trigger poll upon component mount or activation
+    // Immediately trigger poll upon component mount or activation so operators see immediate telemetry
     executePoll();
 
     const intervalTimer = setInterval(() => {
@@ -122,7 +191,11 @@ export const PetrolPumpTerminal: React.FC<PetrolPumpTerminalProps> = ({
     };
   }, [isPollingActive, pollingIntervalMs, onPollEmergencyAlerts, executePoll]);
 
-  // Synchronize new alerts arriving via props or storage
+  /**
+   * Cross-Component Alert Synchronizer:
+   * Catches alerts pushed via direct props or React state transitions outside the poll loop,
+   * triggering the incoming chime and updating reference IDs.
+   */
   useEffect(() => {
     if (activeAlert && activeAlert.id !== prevAlertIdRef.current && activeAlert.status === 'alert_sent') {
       prevAlertIdRef.current = activeAlert.id;
@@ -194,6 +267,46 @@ export const PetrolPumpTerminal: React.FC<PetrolPumpTerminalProps> = ({
             </strong>
             <span className="text-neutral-700">|</span>
             <span className="font-mono text-[11px] text-neutral-400">Pulse #{pollHeartbeatCount}</span>
+          </div>
+
+          {/* Visual Signal Strength & RSSI Telemetry Indicator */}
+          <div 
+            className="petrol-terminal-rssi flex items-center gap-2 px-3 py-1.5 rounded-xl bg-neutral-950/90 border border-neutral-800 hover:border-cyan-500/40 text-neutral-300 shadow-inner transition-colors"
+            title={`Telemetry Signal Strength (RSSI): ${networkQuality.dbm} dBm (${networkQuality.status}) via ${networkQuality.protocol}`}
+            aria-label={`Signal strength: ${networkQuality.bars} of 4 bars, ${networkQuality.dbm} dBm`}
+          >
+            {/* 4-Bar RSSI Ladder Indicator */}
+            <div className="flex items-end gap-0.5 h-3.5" aria-hidden="true">
+              {[1, 2, 3, 4].map((barIndex) => {
+                const isActive = barIndex <= networkQuality.bars;
+                const isWeak = networkQuality.bars <= 2;
+                return (
+                  <span
+                    key={barIndex}
+                    style={{ height: `${barIndex * 3 + 2}px` }}
+                    className={`w-1 rounded-xs transition-all duration-300 ${
+                      isActive
+                        ? isWeak
+                          ? 'bg-amber-400'
+                          : 'bg-emerald-400'
+                        : 'bg-neutral-800'
+                    } ${barIndex === networkQuality.bars && isActive ? 'animate-pulse' : ''}`}
+                  />
+                );
+              })}
+            </div>
+
+            {/* Decibel & Protocol Readout */}
+            <div className="flex items-center gap-1.5 text-[11px]">
+              <span className="text-neutral-400 font-medium">RSSI:</span>
+              <strong className="font-mono font-bold text-cyan-300">
+                {networkQuality.dbm} dBm
+              </strong>
+              <span className="text-neutral-700">|</span>
+              <span className="text-[10px] px-1.5 py-0.2 rounded font-mono font-semibold bg-neutral-900 text-neutral-400 border border-neutral-800">
+                {networkQuality.protocol}
+              </span>
+            </div>
           </div>
 
           {/* Syncing indicator */}
@@ -293,6 +406,10 @@ export const PetrolPumpTerminal: React.FC<PetrolPumpTerminalProps> = ({
                 <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-cyan-950/60 text-cyan-300 border border-cyan-800/60 flex items-center gap-1">
                   <Clock className="w-3 h-3 text-cyan-400" />
                   <span>Last Checked: {lastPolledAt}</span>
+                </span>
+                <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-neutral-900 text-neutral-300 border border-neutral-800 flex items-center gap-1.5" title={`Signal: ${networkQuality.status} (${networkQuality.dbm} dBm)`}>
+                  <Signal className={`w-3 h-3 ${networkQuality.bars <= 2 ? 'text-amber-400' : 'text-emerald-400'} animate-pulse`} />
+                  <span className="font-mono text-[11px] text-neutral-300">{networkQuality.dbm} dBm</span>
                 </span>
               </div>
               <p className="text-xs text-neutral-400 mt-0.5">

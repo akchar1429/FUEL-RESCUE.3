@@ -80,34 +80,45 @@ export default function App() {
   // Notifications
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
-  // Stations State
+  // Stations State:
+  // Hydrated from localStorage to persist custom inventory changes or online/offline status
+  // across operator sessions; falls back safely to initial emergency network fixtures.
   const [stations, setStations] = useState<PetrolStation[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_STATIONS);
       if (saved) return JSON.parse(saved);
-    } catch {}
+    } catch (e) {
+      console.warn('Stations storage hydration error, falling back to defaults:', e);
+    }
     return INITIAL_PETROL_STATIONS;
   });
 
-  // User Profile
+  // User Profile:
+  // Maintains motorist account data, garage vehicles, and ICE (In Case of Emergency) contacts.
   const [userProfile, setUserProfile] = useState<UserProfile>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_PROFILE);
       if (saved) return JSON.parse(saved);
-    } catch {}
+    } catch (e) {
+      console.warn('Profile storage hydration error, falling back to defaults:', e);
+    }
     return DEFAULT_USER_PROFILE;
   });
 
-  // Request History
+  // Request History:
+  // Audit trail of completed and cancelled roadside missions with itemized receipts.
   const [history, setHistory] = useState<RequestHistoryItem[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_HISTORY);
       if (saved) return JSON.parse(saved);
-    } catch {}
+    } catch (e) {
+      console.warn('History storage hydration error, falling back to defaults:', e);
+    }
     return INITIAL_REQUEST_HISTORY;
   });
 
-  // Bike State (IoT sensor simulation)
+  // Bike State (IoT Telemetry Stream):
+  // Models the vehicle's electronic fuel tank sensor with calibrated reserve (<15%) and dry (<0.1L) tripwires.
   const [bike, setBike] = useState<BikeTelemetry>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_BIKE);

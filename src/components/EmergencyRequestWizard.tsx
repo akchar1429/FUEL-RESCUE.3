@@ -89,7 +89,14 @@ export const EmergencyRequestWizard: React.FC<EmergencyRequestWizardProps> = ({
   // Step 5: Payment method
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('card_on_delivery');
 
-  // Financial Calculations (Rupees INR)
+  /**
+   * Transparent Roadside Pricing Engine (Indian Rupees - ₹ INR):
+   * 1. `pricePerLiter`: Dynamically sourced from nearest matched station's posted tariff for the chosen fuel grade.
+   * 2. `fuelCost`: Volume (preset can size or custom slider) multiplied by per-liter station rate, rounded to 2 decimals.
+   * 3. `deliveryFee`: Base roadside dispatch fee of ₹150.00, scaling dynamically with distance (₹25/km beyond base radius).
+   * 4. `serviceFee`: Fixed ₹50.00 platform charge subsidizing 24/7 operator hotlines and GPS tracking telemetry.
+   * 5. `totalAmount`: Transparent sum displayed on the breakdown card before dispatch confirmation.
+   */
   const pricePerLiter = nearestStation?.fuelPrices[fuelType] || 106.50;
   const effectiveQty = isCustomQty ? customQtyValue : quantityLiters;
   const fuelCost = Number((pricePerLiter * effectiveQty).toFixed(2));
