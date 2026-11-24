@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { FuelType } from '../types';
+import { computeItemizedPricing } from '../services/fuelRequestService';
 
 /**
  * Pure calculation logic matching the pricing engine in EmergencyRequestWizard and App.tsx
@@ -113,5 +113,20 @@ describe('Emergency Pricing Engine Unit Tests', () => {
     assert.strictEqual(bill.totalAmount, 1345.0);
     const formatted = `₹${bill.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
     assert.strictEqual(formatted, '₹1,345.00');
+  });
+
+  it('validates production computeItemizedPricing() with minimum ₹150 base delivery fee', () => {
+    const pricing = computeItemizedPricing({ liters: 5, pricePerLiter: 106.8, distanceKm: 2.5 });
+    assert.strictEqual(pricing.fuelCost, 534.0);
+    assert.strictEqual(pricing.deliveryFee, 150.0);
+    assert.strictEqual(pricing.serviceFee, 50.0);
+    assert.strictEqual(pricing.totalAmount, 734.0);
+    assert.strictEqual(pricing.currency, 'INR');
+  });
+
+  it('scales deliveryFee dynamically at ₹25/km when distance exceeds 6 km', () => {
+    const pricing = computeItemizedPricing({ liters: 5, pricePerLiter: 106.8, distanceKm: 10.0 });
+    assert.strictEqual(pricing.deliveryFee, 250.0);
+    assert.strictEqual(pricing.totalAmount, 834.0);
   });
 });

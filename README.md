@@ -105,14 +105,16 @@ Running out of fuel on a remote highway or in dense city traffic creates severe 
 │   │   └── mockUserData.ts            # User profile and completed past receipts
 │   ├── utils/                     # Pure utility modules
 │   │   ├── audio.ts                   # Web Audio API emergency synthesizer
-│   │   └── geo.ts                     # Haversine distance, formatting, presets
-│   └── __tests__/                 # Comprehensive unit test suite (64 tests)
+│   │   ├── geo.ts                     # Haversine distance, formatting, presets
+│   │   └── sanitize.ts                # HTML escaping for Leaflet popup/marker XSS defense
+│   └── __tests__/                 # Comprehensive unit test suite (69 tests)
 │       ├── audio.test.ts              # SoundManager audio resiliency tests
 │       ├── authService.test.ts        # Authentication, profile & role authorization tests
 │       ├── errorBoundary.test.ts      # ErrorBoundary isolation, reset & home navigation tests
 │       ├── fuelRequestService.test.ts # Request validation, creation & FSM status transitions
 │       ├── geo.test.ts                # Haversine distance, coords & SOS text tests
-│       ├── pricing.test.ts            # Transparent pricing & fee calculation tests
+│       ├── pricing.test.ts            # Transparent pricing & distance fee calculation tests
+│       ├── sanitize.test.ts           # HTML escaping & XSS payload neutralization tests
 │       └── station.test.ts            # Station inventory & proximity matching tests
 ```
 
@@ -192,7 +194,7 @@ FUEL-RESCUE uses the **Node.js Native Test Runner (`node:test`)** combined with 
 - Standard Test Anything Protocol (TAP v13) reporting.
 
 ### Test Structure & Coverage
-The project includes **64 unit tests** across 7 test suites under `src/__tests__/`:
+The project includes **69 unit tests** across 8 test suites under `src/__tests__/`:
 
 1. **`src/__tests__/fuelRequestService.test.ts`**:
    - **Fuel Request Creation:** Validates unique `FR-...` ID generation, timestamping, station linkage, and itemized billing summary.
@@ -209,11 +211,13 @@ The project includes **64 unit tests** across 7 test suites under `src/__tests__
 4. **`src/__tests__/station.test.ts`**:
    - Validates station data models, certified emergency jerry can stock (`2L`, `5L`, `10L`), positive fuel prices in Indian Rupees (`₹`), dispatch units, and ascending proximity ranking.
 5. **`src/__tests__/pricing.test.ts`**:
-   - Validates itemized fuel cost, base delivery fees (₹150.00), platform service charges (₹50.00), total billing, decimal volumes (e.g. 3.5L), boundary checks, and error throwing on non-positive volumes or invalid prices.
+   - Validates itemized fuel cost, base delivery fees (₹150.00), distance-scaled delivery surcharges (`₹25/km`), platform service charges (₹50.00), total billing, decimal volumes (e.g. 3.5L), production `computeItemizedPricing()`, and error throwing on non-positive volumes or invalid prices.
 6. **`src/__tests__/audio.test.ts`**:
    - Validates `SoundManager` audio feedback utilities, mute/unmute toggling, and verifies that Web Audio API methods safely handle headless/uninitialized browser environments without throwing uncaught exceptions.
 7. **`src/__tests__/errorBoundary.test.ts`**:
    - Validates `getDerivedStateFromError`, unique error reference ID generation (`ERR-...`), component state reset, `onReset` callbacks, and safe home navigation (`handleNavigateHome`).
+8. **`src/__tests__/sanitize.test.ts`**:
+   - Validates `escapeHtml()` neutralization of HTML/script tags and quotes for Leaflet map popups and marker tooltips.
 
 ### How to Run the Tests
 Run the entire test suite:
@@ -270,11 +274,22 @@ FUEL-RESCUE implements an isolated error containment architecture using **`src/c
 
 ---
 
-## API Documentation
+## API & Service Layer Architecture
 
-FUEL-RESCUE defines strict RESTful API contracts used by vehicle IoT telemetry, customer applications, and station terminal consoles:
+> **Implementation Scope Notice:** The current Phase 3 deployment of FUEL-RESCUE operates as a self-contained **Client-Side Single-Page Application (SPA)** with a modular TypeScript service layer (`src/services/fuelRequestService.ts`, `src/services/authService.ts`) and browser-native / third-party client integrations. No live Node/Express HTTP server routes are active in this repository yet.
 
-### 1. Ingest Vehicle Telemetry
+### Implemented Client-Side & External Browser APIs
+1. **Browser Geolocation API (`navigator.geolocation.getCurrentPosition`)**: High-accuracy GPS acquisition (`enableHighAccuracy: true`, `timeout: 8000ms`) in `src/App.tsx`.
+2. **CartoDB Voyager / OpenStreetMap Raster Tile API**: `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png` rendered via Leaflet 1.9 in `src/components/InteractiveMap.tsx`.
+3. **Web Audio API (`window.AudioContext`)**: Procedural emergency siren and dispatch tone synthesis in `src/utils/audio.ts`.
+4. **Google Maps Search Deep-Link API**: `https://www.google.com/maps/search/?api=1&query={lat},{lng}` generated in `src/utils/geo.ts`.
+5. **WhatsApp, SMS, Telephony & Clipboard APIs**: `https://api.whatsapp.com/send?text=...`, `sms:?body=...`, `tel:...`, and `navigator.clipboard.writeText(...)` with graceful error handling.
+6. **Web Storage & Cross-Tab Synchronization (`localStorage` + `StorageEvent`)**: Real-time state synchronization across browser windows (`fuelrescue_active_alert`, `fuelrescue_bike_state`, `fuelrescue_history`, `fuelrescue_profile`, `fuelrescue_stations`).
+
+### Proposed Future REST API Contract (Planned Backend Migration)
+The following RESTful specification represents the target backend schema designed to mirror `src/services/fuelRequestService.ts` and `src/types.ts` when migrating to a multi-user cloud backend:
+
+### 1. Ingest Vehicle Telemetry (Planned)
 * **Method:** `POST`
 * **Path:** `/api/v1/telemetry/bike`
 * **Purpose:** Emitted by on-board vehicle IoT microcontrollers to report fuel tank level, reserve warnings, and GPS position.
@@ -421,9 +436,9 @@ FUEL-RESCUE defines strict RESTful API contracts used by vehicle IoT telemetry, 
 
 ---
 
-## Database Schema
+## Data Persistence & Schema Architecture
 
-FUEL-RESCUE uses a structured, document-oriented schema optimized for fast spatial queries, concurrent polling, and transactional safety:
+FUEL-RESCUE currently persists structured JSON documents client-side in browser **`localStorage`** across five validated storage keys (`fuelrescue_bike_state`, `fuelrescue_active_alert`, `fuelrescue_history`, `fuelrescue_profile`, `fuelrescue_stations`), hydrated with defensive structural type checks in `src/App.tsx` and governed by strict TypeScript domain models in `src/types.ts`. No external relational or NoSQL database server is provisioned in the current phase; the entity hierarchy below documents the actual client-side data model:
 
 ```text
 UserProfile (Motorist Account)

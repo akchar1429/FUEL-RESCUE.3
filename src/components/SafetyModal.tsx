@@ -27,9 +27,9 @@ export const SafetyModal: React.FC<SafetyModalProps> = ({
   userProfile,
   currentLocation,
 }) => {
-  if (!isOpen) return null;
-
   const [isFlashing, setIsFlashing] = useState(false);
+
+  if (!isOpen) return null;
 
   const sosText = generateSosShareText(
     userProfile.name,

@@ -16,14 +16,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   bike,
   onSaveBike,
 }) => {
-  if (!isOpen) return null;
-
   const [ownerName, setOwnerName] = useState(bike.ownerName);
   const [ownerPhone, setOwnerPhone] = useState(bike.ownerPhone);
   const [model, setModel] = useState(bike.model);
   const [licensePlate, setLicensePlate] = useState(bike.licensePlate);
   const [fuelType, setFuelType] = useState<FuelType>(bike.fuelType);
   const [tankCapacity, setTankCapacity] = useState(bike.tankCapacityLiters);
+
+  if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

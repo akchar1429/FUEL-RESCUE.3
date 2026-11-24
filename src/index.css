@@ -1,1 +1,11 @@
 @import "tailwindcss";
+
+@theme {
+  --color-forest-950: #050e0a;
+  --color-forest-900: #0a1912;
+  --color-forest-800: #12291f;
+  --color-forest-700: #1b3b2d;
+  --color-sage-300: #b6d3c4;
+  --color-sage-400: #87ad9a;
+  --color-sage-500: #5c8270;
+}

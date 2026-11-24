@@ -13,6 +13,7 @@ import {
   ShieldCheck 
 } from 'lucide-react';
 import { UserProfile, VehicleProfile, VehicleCategory, FuelType } from '../types';
+import { validateUserProfile, validateVehicleProfile } from '../services/authService';
 
 interface UserProfileModalProps {
   isOpen: boolean;
@@ -27,8 +28,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   userProfile,
   onSaveProfile,
 }) => {
-  if (!isOpen) return null;
-
   const [name, setName] = useState(userProfile.name);
   const [phone, setPhone] = useState(userProfile.phone);
   const [email, setEmail] = useState(userProfile.email);
@@ -36,6 +35,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const [emergencyContactPhone, setEmergencyContactPhone] = useState(userProfile.emergencyContactPhone);
   const [emergencyContactRelation, setEmergencyContactRelation] = useState(userProfile.emergencyContactRelation);
   const [vehicles, setVehicles] = useState<VehicleProfile[]>(userProfile.savedVehicles);
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
   // New vehicle form toggle
   const [showAddVehicle, setShowAddVehicle] = useState(false);
@@ -45,14 +45,15 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const [newCategory, setNewCategory] = useState<VehicleCategory>('Car');
   const [newFuelType, setNewFuelType] = useState<FuelType>('Petrol 95');
 
+  if (!isOpen) return null;
+
   const handleAddVehicle = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newModel.trim() || !newPlate.trim()) return;
 
     const newVeh: VehicleProfile = {
       id: `veh-${Date.now()}`,
       category: newCategory,
-      make: newMake.trim() || newModel.trim().split(' ')[0],
+      make: newMake.trim() || newModel.trim().split(' ')[0] || 'Vehicle',
       model: newModel.trim(),
       licensePlate: newPlate.trim().toUpperCase(),
       fuelType: newFuelType,
@@ -60,6 +61,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
       isDefault: false,
     };
 
+    const vehicleCheck = validateVehicleProfile(newVeh);
+    if (!vehicleCheck.isValid) {
+      setValidationErrors(vehicleCheck.errors);
+      return;
+    }
+
+    setValidationErrors([]);
     setVehicles([...vehicles, newVeh]);
     setNewMake('');
     setNewModel('');
@@ -73,16 +81,25 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   };
 
   const handleSave = () => {
-    onSaveProfile({
-      name,
-      phone,
-      email,
-      emergencyContactName,
-      emergencyContactPhone,
-      emergencyContactRelation,
+    const candidateProfile: UserProfile = {
+      name: name.trim(),
+      phone: phone.trim(),
+      email: email.trim(),
+      emergencyContactName: emergencyContactName.trim(),
+      emergencyContactPhone: emergencyContactPhone.trim(),
+      emergencyContactRelation: emergencyContactRelation.trim(),
       savedVehicles: vehicles,
       savedAddresses: userProfile.savedAddresses,
-    });
+    };
+
+    const profileCheck = validateUserProfile(candidateProfile);
+    if (!profileCheck.isValid) {
+      setValidationErrors(profileCheck.errors);
+      return;
+    }
+
+    setValidationErrors([]);
+    onSaveProfile(candidateProfile);
     onClose();
   };
 
@@ -110,6 +127,17 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
         {/* Form Body */}
         <div className="p-4 sm:p-6 overflow-y-auto space-y-5 text-xs flex-1">
+          {validationErrors.length > 0 && (
+            <div role="alert" className="p-3 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-200 space-y-1">
+              <div className="font-bold text-amber-300">Please resolve the following validation errors:</div>
+              <ul className="list-disc pl-5 space-y-0.5 text-[11px]">
+                {validationErrors.map((err, i) => (
+                  <li key={i}>{err}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {/* Personal Info */}
           <div className="space-y-3">
             <span className="font-bold uppercase tracking-wider text-amber-400 block text-[11px]">

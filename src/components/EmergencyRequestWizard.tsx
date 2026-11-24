@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, 
   MapPin, 
@@ -27,6 +27,7 @@ import {
   VehicleProfile 
 } from '../types';
 import { formatCoordinates, formatDistance } from '../utils/geo';
+import { computeItemizedPricing, validateFuelRequestInput } from '../services/fuelRequestService';
 
 interface EmergencyRequestWizardProps {
   isOpen: boolean;
@@ -63,10 +64,9 @@ export const EmergencyRequestWizard: React.FC<EmergencyRequestWizardProps> = ({
   onLocateMe,
   isLocating,
 }) => {
-  if (!isOpen) return null;
-
-  // Wizard state: 1 to 5
+  // Wizard state: 1 to 5 (hooks must always run before any conditional return)
   const [step, setStep] = useState<number>(1);
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
   // Step 1: Location state
   const [addressInput, setAddressInput] = useState(currentLocation.address);
@@ -89,26 +89,46 @@ export const EmergencyRequestWizard: React.FC<EmergencyRequestWizardProps> = ({
   // Step 5: Payment method
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('card_on_delivery');
 
+  // Synchronize address fields when GPS location is refined while the wizard is open
+  useEffect(() => {
+    setAddressInput(currentLocation.address);
+    setLandmarkInput(currentLocation.landmark || '');
+  }, [currentLocation.address, currentLocation.landmark]);
+
+  if (!isOpen) return null;
+
   /**
    * Transparent Roadside Pricing Engine (Indian Rupees - ₹ INR):
-   * 1. `pricePerLiter`: Dynamically sourced from nearest matched station's posted tariff for the chosen fuel grade.
-   * 2. `fuelCost`: Volume (preset can size or custom slider) multiplied by per-liter station rate, rounded to 2 decimals.
-   * 3. `deliveryFee`: Base roadside dispatch fee of ₹150.00, scaling dynamically with distance (₹25/km beyond base radius).
-   * 4. `serviceFee`: Fixed ₹50.00 platform charge subsidizing 24/7 operator hotlines and GPS tracking telemetry.
-   * 5. `totalAmount`: Transparent sum displayed on the breakdown card before dispatch confirmation.
+   * Delegates calculation to `computeItemizedPricing` in `fuelRequestService` so UI previews
+   * and backend/service records always compute identical fuel, delivery, and service fees.
    */
   const pricePerLiter = nearestStation?.fuelPrices[fuelType] || 106.50;
   const effectiveQty = isCustomQty ? customQtyValue : quantityLiters;
-  const fuelCost = Number((pricePerLiter * effectiveQty).toFixed(2));
-  const deliveryFee = Number(Math.max(150.0, Math.round(distanceToStation * 25.0)).toFixed(2));
-  const serviceFee = 50.00; // 24/7 emergency dispatch platform fee (₹50)
-  const totalAmount = Number((fuelCost + deliveryFee + serviceFee).toFixed(2));
+  const { fuelCost, deliveryFee, serviceFee, totalAmount } = computeItemizedPricing({
+    liters: effectiveQty,
+    pricePerLiter,
+    distanceKm: distanceToStation,
+  });
 
   const handleNext = () => {
+    const stepErrors: string[] = [];
+    if (step === 1 && !(addressInput.trim() || currentLocation.address.trim())) {
+      stepErrors.push('Street address or highway section description is required');
+    }
+    if (step === 2) {
+      if (!vehicleModel.trim()) stepErrors.push('Vehicle make & model is required');
+      if (!licensePlate.trim()) stepErrors.push('License registration plate is required');
+    }
+    if (stepErrors.length > 0) {
+      setValidationErrors(stepErrors);
+      return;
+    }
+    setValidationErrors([]);
     if (step < 5) setStep(step + 1);
   };
 
   const handleBack = () => {
+    setValidationErrors([]);
     if (step > 1) setStep(step - 1);
   };
 
@@ -117,6 +137,7 @@ export const EmergencyRequestWizard: React.FC<EmergencyRequestWizardProps> = ({
     setVehicleModel(veh.model);
     setLicensePlate(veh.licensePlate);
     setFuelType(veh.fuelType);
+    setValidationErrors([]);
   };
 
   const handleSubmit = () => {
@@ -126,14 +147,25 @@ export const EmergencyRequestWizard: React.FC<EmergencyRequestWizardProps> = ({
       landmark: landmarkInput.trim() || currentLocation.landmark,
     };
 
-    onConfirmRequest({
+    const requestPayload = {
       vehicleCategory: selectedCategory,
-      vehicleModel: vehicleModel.trim() || 'Motorcycle',
-      licensePlate: licensePlate.trim().toUpperCase() || 'UNREGISTERED',
+      vehicleModel: vehicleModel.trim(),
+      licensePlate: licensePlate.trim().toUpperCase(),
       fuelType,
       quantityLiters: effectiveQty,
       location: updatedLocation,
       paymentMethod,
+    };
+
+    const validation = validateFuelRequestInput(requestPayload);
+    if (!validation.isValid) {
+      setValidationErrors(validation.errors);
+      return;
+    }
+
+    setValidationErrors([]);
+    onConfirmRequest({
+      ...requestPayload,
       fuelCost,
       deliveryFee,
       serviceFee,
@@ -206,6 +238,20 @@ export const EmergencyRequestWizard: React.FC<EmergencyRequestWizardProps> = ({
 
         {/* Wizard Body (Scrollable) */}
         <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-5">
+          {validationErrors.length > 0 && (
+            <div role="alert" className="p-3 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-200 text-xs space-y-1">
+              <div className="font-bold flex items-center gap-1.5 text-amber-300">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>Please correct the following before continuing:</span>
+              </div>
+              <ul className="list-disc pl-5 space-y-0.5 text-[11px]">
+                {validationErrors.map((err, i) => (
+                  <li key={i}>{err}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {/* STEP 1: DETECT LOCATION */}
           {step === 1 && (
             <div className="space-y-4">

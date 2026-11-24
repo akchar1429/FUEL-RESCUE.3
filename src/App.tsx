@@ -38,6 +38,11 @@ import {
 } from './types';
 import { calculateDistanceKm, LOCATION_PRESETS } from './utils/geo';
 import { soundManager } from './utils/audio';
+import {
+  createEmergencyFuelRequest,
+  transitionRequestStatus,
+  isValidCoordinate,
+} from './services/fuelRequestService';
 
 const STORAGE_KEY_BIKE = 'fuelrescue_bike_state';
 const STORAGE_KEY_ALERT = 'fuelrescue_active_alert';
@@ -86,7 +91,10 @@ export default function App() {
   const [stations, setStations] = useState<PetrolStation[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_STATIONS);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
     } catch (e) {
       console.warn('Stations storage hydration error, falling back to defaults:', e);
     }
@@ -98,7 +106,12 @@ export default function App() {
   const [userProfile, setUserProfile] = useState<UserProfile>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_PROFILE);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object' && typeof parsed.name === 'string' && Array.isArray(parsed.savedVehicles)) {
+          return parsed;
+        }
+      }
     } catch (e) {
       console.warn('Profile storage hydration error, falling back to defaults:', e);
     }
@@ -110,7 +123,10 @@ export default function App() {
   const [history, setHistory] = useState<RequestHistoryItem[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_HISTORY);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
     } catch (e) {
       console.warn('History storage hydration error, falling back to defaults:', e);
     }
@@ -122,8 +138,15 @@ export default function App() {
   const [bike, setBike] = useState<BikeTelemetry>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_BIKE);
-      if (saved) return JSON.parse(saved);
-    } catch {}
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object' && parsed.location && isValidCoordinate(parsed.location.latitude, parsed.location.longitude)) {
+          return parsed;
+        }
+      }
+    } catch (e) {
+      console.warn('Bike telemetry storage hydration error, falling back to defaults:', e);
+    }
     return DEFAULT_BIKE;
   });
 
@@ -131,8 +154,15 @@ export default function App() {
   const [activeAlert, setActiveAlert] = useState<FuelAlert | null>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_ALERT);
-      if (saved) return JSON.parse(saved);
-    } catch {}
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object' && typeof parsed.id === 'string' && typeof parsed.status === 'string') {
+          return parsed;
+        }
+      }
+    } catch (e) {
+      console.warn('Active alert storage hydration error, clearing corrupted alert:', e);
+    }
     return null;
   });
 
@@ -398,8 +428,33 @@ export default function App() {
     totalAmount: number;
   }) => {
     const targetStation = nearestStation || stations[0];
-    const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    const requestId = `FR-${Date.now().toString().slice(-6)}`;
+    let newAlert: FuelAlert;
+    try {
+      newAlert = createEmergencyFuelRequest(
+        {
+          vehicleCategory: data.vehicleCategory,
+          vehicleModel: data.vehicleModel,
+          licensePlate: data.licensePlate,
+          fuelType: data.fuelType,
+          quantityLiters: data.quantityLiters,
+          location: data.location,
+          paymentMethod: data.paymentMethod,
+          targetStationId: targetStation.id,
+          targetStationName: targetStation.name,
+        },
+        userProfile,
+        targetStation,
+        distanceToNearestStation
+      );
+      newAlert.bikeId = bike.bikeId;
+    } catch (err) {
+      addNotification(
+        'Request Validation Error',
+        err instanceof Error ? err.message : 'Unable to create emergency fuel request.',
+        'emergency'
+      );
+      return;
+    }
 
     // Set bike status
     setBike((prev) => ({
@@ -415,43 +470,6 @@ export default function App() {
       location: data.location,
       vehicleCategory: data.vehicleCategory,
     }));
-
-    const newAlert: FuelAlert = {
-      id: requestId,
-      bikeId: bike.bikeId,
-      riderName: userProfile.name,
-      riderPhone: userProfile.phone,
-      riderEmail: userProfile.email,
-      bikeModel: data.vehicleModel,
-      licensePlate: data.licensePlate,
-      vehicleCategory: data.vehicleCategory,
-      fuelType: data.fuelType,
-      requestedFuelLiters: data.quantityLiters,
-      location: data.location,
-      timestamp,
-      severity: 'critical_dry',
-      status: 'alert_sent',
-      targetStationId: targetStation.id,
-      targetStationName: targetStation.name,
-      payment: {
-        fuelCost: data.fuelCost,
-        deliveryFee: data.deliveryFee,
-        serviceFee: data.serviceFee,
-        totalAmount: data.totalAmount,
-        paymentMethod: data.paymentMethod,
-        isPaid: false,
-        currency: 'INR',
-      },
-      messages: [
-        {
-          id: `msg-${Date.now()}-1`,
-          sender: 'system',
-          senderName: 'FUEL-RESCUE Core Dispatch',
-          text: `🚨 EMERGENCY RESCUE CREATED: ${data.quantityLiters}L of ${data.fuelType} requested for ${data.vehicleModel} (${data.licensePlate}). Transmitting to ${targetStation.name}.`,
-          timestamp,
-        },
-      ],
-    };
 
     setActiveAlert(newAlert);
     setSelectedStationId(targetStation.id);
@@ -570,14 +588,12 @@ export default function App() {
     if (!activeAlert) return;
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-    setActiveAlert((prev) => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        status: 'acknowledged_by_station',
-        acknowledgedAt: time,
+    try {
+      const transitioned = transitionRequestStatus(activeAlert, 'acknowledged_by_station');
+      setActiveAlert({
+        ...transitioned,
         messages: [
-          ...prev.messages,
+          ...transitioned.messages,
           {
             id: `msg-${Date.now()}`,
             sender: 'station',
@@ -586,8 +602,11 @@ export default function App() {
             timestamp: time,
           },
         ],
-      };
-    });
+      });
+    } catch (err) {
+      addNotification('Transition Blocked', err instanceof Error ? err.message : 'Unable to acknowledge incident.', 'system');
+      return;
+    }
 
     soundManager.playDispatchAssignedTone();
     addNotification('Provider Acknowledged', `${currentStation.name} accepted your fuel emergency.`, 'dispatch');
@@ -596,31 +615,49 @@ export default function App() {
   /**
    * Field Runner Dispatch Assignment:
    * Transitions status to 'dispatch_assigned', links the specific mobile unit (driver, plate, vehicle type),
-   * records the certified jerry-can size, and broadcasts runner telemetry to customer.
+   * decrements the station's certified jerry-can stock, and broadcasts runner telemetry to customer.
    */
   const handleAssignDispatch = (unit: DispatchUnit, fuelCan: '2L' | '5L' | '10L', customNote: string) => {
     if (!activeAlert) return;
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-    setActiveAlert((prev) => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        status: 'dispatch_assigned',
+    try {
+      const transitioned = transitionRequestStatus(activeAlert, 'dispatch_assigned', {
         assignedUnit: unit,
-        dispatchedAt: time,
+        operatorNote: customNote || undefined,
+      });
+      setActiveAlert({
+        ...transitioned,
         messages: [
-          ...prev.messages,
+          ...transitioned.messages,
           {
             id: `msg-${Date.now()}`,
             sender: 'station',
             senderName: `${currentStation.brand} Dispatch Desk`,
-            text: `🚨 EMERGENCY RUNNER DISPATCHED: Driver ${unit.driverName} (${unit.vehicleType} #${unit.vehiclePlate}) is en route carrying ${fuelCan} ${prev.fuelType}. ETA ~${unit.etaMinutes} mins.${customNote ? ` Note: ${customNote}` : ''}`,
+            text: `🚨 EMERGENCY RUNNER DISPATCHED: Driver ${unit.driverName} (${unit.vehicleType} #${unit.vehiclePlate}) is en route carrying ${fuelCan} ${transitioned.fuelType}. ETA ~${unit.etaMinutes} mins.${customNote ? ` Note: ${customNote}` : ''}`,
             timestamp: time,
           },
         ],
-      };
-    });
+      });
+    } catch (err) {
+      addNotification('Dispatch Transition Error', err instanceof Error ? err.message : 'Cannot assign dispatch right now.', 'system');
+      return;
+    }
+
+    // Decrement allocated emergency jerry can stock for the dispatching station
+    setStations((prev) =>
+      prev.map((s) =>
+        s.id === currentStation.id
+          ? {
+              ...s,
+              availableCans: {
+                ...s.availableCans,
+                [fuelCan]: Math.max(0, s.availableCans[fuelCan] - 1),
+              },
+            }
+          : s
+      )
+    );
 
     soundManager.playDispatchAssignedTone();
     addNotification('Runner Dispatched', `Driver ${unit.driverName} en route with ${fuelCan} fuel. ETA ~${unit.etaMinutes}m.`, 'dispatch');
@@ -629,6 +666,14 @@ export default function App() {
   const handleUpdateDispatchStatus = (status: 'en_route' | 'arrived' | 'completed') => {
     if (!activeAlert) return;
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    let transitioned: FuelAlert;
+    try {
+      transitioned = transitionRequestStatus(activeAlert, status);
+    } catch (err) {
+      addNotification('Invalid Status Update', err instanceof Error ? err.message : 'Cannot update mission status.', 'system');
+      return;
+    }
 
     let statusText = '';
     if (status === 'en_route') {
@@ -642,27 +687,31 @@ export default function App() {
       addNotification('Rescue Completed', 'Fuel delivered and verified. Have a safe journey!', 'success');
     }
 
-    setActiveAlert((prev) => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        status,
-        resolvedAt: status === 'completed' ? time : prev.resolvedAt,
-        messages: [
-          ...prev.messages,
-          {
-            id: `msg-${Date.now()}`,
-            sender: 'station',
-            senderName: `${currentStation.brand} Mobile Assist`,
-            text: statusText,
-            timestamp: time,
-          },
-        ],
-      };
+    setActiveAlert({
+      ...transitioned,
+      messages: [
+        ...transitioned.messages,
+        {
+          id: `msg-${Date.now()}`,
+          sender: 'station',
+          senderName: `${currentStation.brand} Mobile Assist`,
+          text: statusText,
+          timestamp: time,
+        },
+      ],
     });
 
     if (status === 'completed') {
       soundManager.playSuccessChime();
+
+      // Increment station completed rescues counter
+      setStations((prev) =>
+        prev.map((s) =>
+          s.id === (activeAlert.targetStationId || currentStation.id)
+            ? { ...s, totalRescuesCompleted: (s.totalRescuesCompleted || 0) + 1 }
+            : s
+        )
+      );
 
       // Log into Request History
       const historyRecord: RequestHistoryItem = {
@@ -815,7 +864,11 @@ export default function App() {
 
   const handleLocateMe = () => {
     if (!navigator.geolocation) {
-      alert('Geolocation is not supported by your browser.');
+      addNotification(
+        'Geolocation Unavailable',
+        'Your browser does not support automatic GPS detection. Please enter your road address manually or select a preset.',
+        'system'
+      );
       return;
     }
     setIsLocating(true);
@@ -879,7 +932,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col font-sans">
+    <div className="min-h-screen bg-forest-950 text-emerald-50 flex flex-col font-sans">
       {/* Toast Notifications */}
       <ToastContainer notifications={notifications} onDismiss={handleDismissNotification} />
 
@@ -943,7 +996,7 @@ export default function App() {
                 />
 
                 <div className="space-y-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-neutral-400 px-1">
+                  <span className="text-xs font-bold uppercase tracking-wider text-sage-400 px-1">
                     Live GPS Radar & Runner Route
                   </span>
                   <InteractiveMap
@@ -957,19 +1010,19 @@ export default function App() {
                 </div>
               </div>
             ) : (
-              <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-12 text-center max-w-lg mx-auto space-y-4">
-                <div className="w-16 h-16 rounded-2xl bg-neutral-800 text-neutral-400 flex items-center justify-center mx-auto">
-                  <Fuel className="w-8 h-8 text-neutral-500" />
+              <div className="bg-forest-900 border border-forest-800 rounded-2xl p-12 text-center max-w-lg mx-auto space-y-4">
+                <div className="w-16 h-16 rounded-2xl bg-forest-800 text-emerald-400 flex items-center justify-center mx-auto border border-emerald-500/20">
+                  <Fuel className="w-8 h-8 text-emerald-400" />
                 </div>
                 <div>
                   <h3 className="text-lg font-bold text-white">No Active Fuel Rescue Request</h3>
-                  <p className="text-xs text-neutral-400 mt-1 max-w-sm mx-auto">
+                  <p className="text-xs text-sage-400 mt-1 max-w-sm mx-auto">
                     When you run out of fuel or submit an emergency request, your live driver radar and delivery status will appear here.
                   </p>
                 </div>
                 <button
                   onClick={() => setIsEmergencyWizardOpen(true)}
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-neutral-950 font-bold text-xs shadow-lg shadow-amber-500/20 transition-transform active:scale-95 cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-forest-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition-transform active:scale-95 cursor-pointer"
                 >
                   ⚡ REQUEST FUEL RESCUE NOW
                 </button>
@@ -998,7 +1051,7 @@ export default function App() {
             </ErrorBoundary>
 
             <div className="space-y-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-neutral-400 px-1">
+              <span className="text-xs font-bold uppercase tracking-wider text-sage-400 px-1">
                 Station Dispatch Radar
               </span>
               <ErrorBoundary fallbackTitle="Live Map Radar Encountered an Error">
@@ -1042,7 +1095,7 @@ export default function App() {
                 <h2 className="text-lg font-bold text-white">
                   Live Roadside Fuel Radar & Dispatch Map
                 </h2>
-                <p className="text-xs text-neutral-400">
+                <p className="text-xs text-sage-400">
                   Interactive OpenStreetMap with live telemetry pins, emergency stations, and mobile dispatch routing.
                 </p>
               </div>
@@ -1050,7 +1103,7 @@ export default function App() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setIsEmergencyWizardOpen(true)}
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-md shadow-blue-900/30 transition-colors cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-forest-950 shadow-md shadow-emerald-950/40 transition-colors cursor-pointer"
                 >
                   Request Fuel Here
                 </button>
@@ -1073,20 +1126,20 @@ export default function App() {
         {/* VIEW 7: DUAL VIEW SIMULATOR (Preserved from original implementation!) */}
         {activeView === 'split' && (
           <div className="space-y-6">
-            <div className="bg-neutral-900/60 border border-neutral-800 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="bg-forest-900/70 border border-forest-800 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
-                <span className="font-semibold text-neutral-200">
+                <span className="font-semibold text-emerald-50">
                   Dual Software Simulator
                 </span>
-                <span className="text-neutral-400">
+                <span className="text-sage-400">
                   Watch live as the bike triggers dry fuel, transmits distress to the pump terminal, and receives the response on the rider dashboard.
                 </span>
               </div>
               <button
                 onClick={() => triggerDryFuelEmergency()}
                 disabled={bike.isDry}
-                className="px-3.5 py-1.5 rounded-lg font-bold bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-neutral-950 shadow-md shadow-amber-500/20 disabled:opacity-40 transition-colors self-start sm:self-auto cursor-pointer"
+                className="px-3.5 py-1.5 rounded-lg font-bold bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-forest-950 shadow-md shadow-amber-500/20 disabled:opacity-40 transition-colors self-start sm:self-auto cursor-pointer"
               >
                 Simulate Dry Tank (0.0L)
               </button>
@@ -1099,7 +1152,7 @@ export default function App() {
                   <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
                     Perspective 1: Rider Personal Dashboard
                   </span>
-                  <span className="text-[11px] text-neutral-400 font-mono">
+                  <span className="text-[11px] text-sage-400 font-mono">
                     {bike.ownerName} ({bike.model})
                   </span>
                 </div>
@@ -1124,10 +1177,10 @@ export default function App() {
               {/* Right Column: Petrol Pump Station Software */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between px-1">
-                  <span className="text-xs font-bold uppercase tracking-wider text-blue-400">
+                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
                     Perspective 2: Petrol Pump Terminal ("Their Own Software")
                   </span>
-                  <span className="text-[11px] text-neutral-400 font-mono">
+                  <span className="text-[11px] text-sage-400 font-mono">
                     {currentStation.name}
                   </span>
                 </div>
@@ -1152,10 +1205,10 @@ export default function App() {
             {/* Embedded Live Map on Dual View */}
             <div className="space-y-2 pt-2">
               <div className="flex items-center justify-between px-1">
-                <span className="text-xs font-bold uppercase tracking-wider text-neutral-400">
+                <span className="text-xs font-bold uppercase tracking-wider text-sage-400">
                   Live GPS Map & Route Navigation
                 </span>
-                <span className="text-[11px] text-neutral-500">
+                <span className="text-[11px] text-sage-500">
                   Showing stranded bike position & nearby emergency fuel stations
                 </span>
               </div>
@@ -1175,55 +1228,57 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-neutral-800 bg-neutral-950 py-4 text-center text-xs text-neutral-500">
+      <footer className="border-t border-forest-800 bg-forest-950 py-4 text-center text-xs text-sage-500">
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>FUEL-RESCUE • 24/7 Rapid Roadside Emergency Fuel Dispatch Network</span>
-          <span className="font-mono text-neutral-400">
+          <span className="font-mono text-sage-400">
             GPS: {bike.location.latitude.toFixed(4)}°, {bike.location.longitude.toFixed(4)}° ({bike.location.address})
           </span>
         </div>
       </footer>
 
-      {/* Modals */}
-      <EmergencyRequestWizard
-        isOpen={isEmergencyWizardOpen}
-        onClose={() => setIsEmergencyWizardOpen(false)}
-        currentLocation={bike.location}
-        nearestStation={nearestStation}
-        distanceToStation={distanceToNearestStation}
-        savedVehicles={userProfile.savedVehicles}
-        onConfirmRequest={handleConfirmRequestFromWizard}
-        onLocateMe={handleLocateMe}
-        isLocating={isLocating}
-      />
+      {/* Modals wrapped in ErrorBoundary for isolated recovery */}
+      <ErrorBoundary fallbackTitle="Modal Dialog Encountered an Error" onNavigateHome={() => setActiveView('home')}>
+        <EmergencyRequestWizard
+          isOpen={isEmergencyWizardOpen}
+          onClose={() => setIsEmergencyWizardOpen(false)}
+          currentLocation={bike.location}
+          nearestStation={nearestStation}
+          distanceToStation={distanceToNearestStation}
+          savedVehicles={userProfile.savedVehicles}
+          onConfirmRequest={handleConfirmRequestFromWizard}
+          onLocateMe={handleLocateMe}
+          isLocating={isLocating}
+        />
 
-      <SafetyModal
-        isOpen={isSafetyModalOpen}
-        onClose={() => setIsSafetyModalOpen(false)}
-        userProfile={userProfile}
-        currentLocation={bike.location}
-      />
+        <SafetyModal
+          isOpen={isSafetyModalOpen}
+          onClose={() => setIsSafetyModalOpen(false)}
+          userProfile={userProfile}
+          currentLocation={bike.location}
+        />
 
-      <UserProfileModal
-        isOpen={isProfileModalOpen}
-        onClose={() => setIsProfileModalOpen(false)}
-        userProfile={userProfile}
-        onSaveProfile={handleSaveProfile}
-      />
+        <UserProfileModal
+          isOpen={isProfileModalOpen}
+          onClose={() => setIsProfileModalOpen(false)}
+          userProfile={userProfile}
+          onSaveProfile={handleSaveProfile}
+        />
 
-      <SosShareModal
-        isOpen={isShareModalOpen}
-        onClose={() => setIsShareModalOpen(false)}
-        bike={bike}
-        activeAlert={activeAlert}
-      />
+        <SosShareModal
+          isOpen={isShareModalOpen}
+          onClose={() => setIsShareModalOpen(false)}
+          bike={bike}
+          activeAlert={activeAlert}
+        />
 
-      <SettingsModal
-        isOpen={isSettingsModalOpen}
-        onClose={() => setIsSettingsModalOpen(false)}
-        bike={bike}
-        onSaveBike={(updated) => setBike((prev) => ({ ...prev, ...updated }))}
-      />
+        <SettingsModal
+          isOpen={isSettingsModalOpen}
+          onClose={() => setIsSettingsModalOpen(false)}
+          bike={bike}
+          onSaveBike={(updated) => setBike((prev) => ({ ...prev, ...updated }))}
+        />
+      </ErrorBoundary>
     </div>
   );
 }

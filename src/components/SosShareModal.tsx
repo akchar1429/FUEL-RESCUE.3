@@ -16,9 +16,9 @@ export const SosShareModal: React.FC<SosShareModalProps> = ({
   bike,
   activeAlert,
 }) => {
-  if (!isOpen) return null;
-
   const [copied, setCopied] = useState(false);
+
+  if (!isOpen) return null;
 
   const sosText = generateSosShareText(
     bike.ownerName,
@@ -33,9 +33,17 @@ export const SosShareModal: React.FC<SosShareModalProps> = ({
   const smsUrl = `sms:?body=${encodeURIComponent(sosText)}`;
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(sosText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(sosText)
+        .then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        })
+        .catch(() => {
+          // Clipboard permission may be restricted in sandboxed/non-HTTPS contexts
+        });
+    }
   };
 
   return (
